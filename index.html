@@ -335,7 +335,7 @@ body.tvon .app{display:none}
     <a href="#sugerencias" id="sugBtn" class="hide">Buzón de sugerencias</a>
     <a href="#" id="bzBtn" class="hide">Pedidos de mejora</a>
     <div class="foot" id="perfilFoot"></div>
-    <div class="foot" style="margin-top:0;padding-top:0;font-size:11px;opacity:.45">Versión 2026-11-30 b</div>
+    <div class="foot" style="margin-top:0;padding-top:0;font-size:11px;opacity:.45">Versión 2026-11-30 c</div>
   </nav>
   <main id="main"><p class="note">Cargando…</p></main>
 </div>
@@ -772,9 +772,9 @@ filtros(){const F=this.F;const E=entries();const T=S.M.centros?.tipos||{};const 
   const P=(S.M.personal?.items||[]);const [d0,d1]=this.rango();
   const sel=(id,lab,opts,val,w)=>`<label class="f" style="flex:1 1 ${w||150}px">${lab}<select data-f="${id}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${String(v)===String(val)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
   const act=['tipo','maq','op','art','ot','origen'].filter(k=>F[k]).length;
-  if(S.areaFija)F.sector=S.areaFija;
+  if(S.areaFija&&F.sector!=='personas')F.sector=S.areaFija;
   $('#iF').innerHTML=`<div class="row">
-   ${S.areaFija?`<label class="f" style="flex:0 1 140px">Sector<input value="${esc(AREAS_PL[S.areaFija])}" disabled></label>`:sel('sector','Sector',Object.entries(AREAS_PL),F.sector,130)}
+   ${S.areaFija?sel('sector','Sector',[[S.areaFija,AREAS_PL[S.areaFija]],['personas','Horas por persona']],F.sector,150):sel('sector','Sector',[...Object.entries(AREAS_PL),['personas','Horas por persona (todo el personal)']],F.sector,150)}
    ${sel('per','Período',[['hoy','Hoy'],['semana','Esta semana'],['mes','Un mes'],['30','Últimos 30 días'],['3m','Últimos 3 meses'],['6m','Últimos 6 meses'],['12m','Últimos 12 meses'],['anio','Este año'],['todo','Todo el historial'],['custom','Entre fechas']],F.per,160)}
    ${F.per==='mes'?sel('mes','Mes',meses.map(m=>[m,mesTxt(m)]),F.mes,150):''}
    ${F.per==='custom'?`<label class="f" style="flex:0 1 150px">Desde<input type="date" data-f="d0" value="${esc(F.d0)}"></label><label class="f" style="flex:0 1 150px">Hasta<input type="date" data-f="d1" value="${esc(F.d1)}"></label>`:''}
@@ -804,7 +804,7 @@ bucket(){const F=this.F;const [d0,d1]=this.rango();const dias=(new Date(d1)-new 
   else{for(let d=a==='semana'?lunes(d0):d0;d<=d1&&keys.length<400;d=addDays(d,a==='semana'?7:1))keys.push(d)}
   return {a,fn,lab,keys}},
 update(){if(!$('#iF'))return;if(document.activeElement&&$('#iF').contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;this.filtros();
-  {const F0=this.F;$('#iF').querySelectorAll('.row')[1]?.classList.toggle('hide',F0.sector!=='taller');if(F0.sector==='pintura'){const [d0,d1]=this.rango();indicadoresPintura($('#iB'),d0,d1);return}if(F0.sector==='armado'){const [d0,d1]=this.rango();indicadoresArmado($('#iB'),d0,d1);return}}
+  {const F0=this.F;$('#iF').querySelectorAll('.row')[1]?.classList.toggle('hide',F0.sector!=='taller');if(F0.sector==='pintura'){const [d0,d1]=this.rango();indicadoresPintura($('#iB'),d0,d1);return}if(F0.sector==='armado'){const [d0,d1]=this.rango();indicadoresArmado($('#iB'),d0,d1);return}if(F0.sector==='personas'){const [d0,d1]=this.rango();HPP.render($('#iB'),d0,d1);$('#iXls').onclick=()=>HPP.excel();return}}
   const F=this.F;const E=this.datos();const box=$('#iB');const tot=this.agg(E,()=>'t',true).t;
   if(!E.length){box.innerHTML='<div class="panel"><p class="note">No hay registros con estos filtros. Probá con otro período o quitá algún filtro.</p></div>';return}
   const cls=ef=>ef==null?'':ef>=.75?'good':ef<.55?'poor':'';const cell=ef=>ef==null?'':ef>=.75?'background:var(--okbg);color:var(--ok)':ef<.55?'background:var(--badbg);color:var(--bad)':'background:var(--lampbg);color:var(--lampink)';
@@ -2024,7 +2024,7 @@ const AYUDA=[
   <p><b>Desde foto:</b> tocá <b>Cargar desde foto</b>, elegí la foto de la planilla en papel y esperá la lectura. Aparece cada renglón al lado de la foto para revisarlo: lo que está en rojo hay que corregirlo o desmarcarlo. Al guardar, cada renglón se vincula solo a su orden de trabajo si está en curso, o queda como fuera de plan.</p>
   <p>La hora de inicio se encadena con la tarea anterior. A la derecha queda el día del operario, con los <b>huecos sin registrar</b> marcados en rojo.</p>`},
  {id:'indicadores',t:'Indicadores y General',h:`<ul><li><b>Eficiencia</b> = minutos estándar producidos / minutos reales, solo en pasos con tiempo cargado.</li><li>Por operario (con un cuadro por día), por máquina, horas no productivas por motivo y, por orden, plan contra hecho en cantidad, scrap y tiempo.</li>
-  <li><b>General</b> resume órdenes abiertas, carga pendiente en días por tipo de máquina y lo que vence primero.</li></ul>`},
+  <li><b>General</b> resume órdenes abiertas, carga pendiente en días por tipo de máquina y lo que vence primero.</li></ul><p><b>Horas por persona</b> (Indicadores &gt; Sector: Horas por persona, desde la versión 2026-11-30 c): para todo el personal (o un área) y el período elegido, horas de presencia contra lo registrado en el panel. Presencia = fichada del reloj del panel de horas (entrada y salida); si ese día todavía no hay fichadas cargadas, el turno de 6 a 14. Se cuenta como registrado: producción del taller, tandas de pintura y tareas de armado donde figura la persona, paradas (las del taller a su nombre, las de la cadena de pintura y las de su mesa de armado ese día), trabajos de mantenimiento y pausas. <b>Sin registrar</b> = tiempo presente sin ningún registro (huecos de más de 5 min), descontando el refrigerio si no se registró la pausa. Tocando una persona se ven sus días con una barra y los horarios de los huecos. Se baja a Excel (por persona y por día).</p>`},
  {id:'ldm',t:'Listado de operaciones y lista de materiales',h:`<p>En <b>Maestro</b> hay dos cosas distintas:</p>
   <ul><li><b>Listado de operaciones</b> (por artículo, lo usa el taller): qué <b>piezas</b> lleva el artículo y cuántas de cada una, y la <b>ruta</b> de cada pieza: las operaciones en orden, cada una en un centro de trabajo y con su tiempo por pieza. También la materia prima que consume cada pieza (kg de chapa, m de caño). Todos los colores de Odoo del artículo comparten el mismo listado. Si la misma referencia de pieza está en varios artículos, se fabrica en lote compartido.</li>
   <li><b>Lista de materiales</b> (por código de Odoo, uno por color): todo lo que lleva el producto terminado. Las piezas y su materia prima salen solas del listado de operaciones vinculado; ahí se cargan los <b>insumos comprados</b> (lámpara, portalámparas, cable, tornillos, caja…). Se puede <b>importar el Excel que exporta Odoo</b> (Fabricación > Listas de materiales, exportando las líneas) y después corregir a mano; <b>Copiar insumos de otro código</b> sirve para pasar los del blanco al negro y cambiar lo que difiere. En <b>Necesidades</b> se ve qué insumos hacen falta para las órdenes de armado abiertas y cuánta materia prima para las OP lanzadas del taller, y se descarga en Excel para compras.</li></ul>
@@ -4610,6 +4610,75 @@ function editarRegArm(docId,iid){if(!puedeEditRegArm()){if(puedeCorregirArm())co
         if((o.fam!==e.fam||o.color!==e.color)&&Array.isArray(e.consumo)&&e.consumo.length){try{ch.consumo=consumoKit(o.fam,o.color,q,stockArmado())}catch(x){}}}else Object.assign(ch,{oarm:null,oarm_num:null})}}
     else ch.min=span;
     if(busy('#eaGo'))return;try{await mutarArm(docId,a=>{const k=a.findIndex(z=>z.id===iid);if(k>=0)a[k]={...a[k],...ch,editado:new Date().toISOString(),editadoPor:S.uid||null}});m.remove();toast('Registro actualizado')}catch(err){E.textContent='No se pudo guardar.'}finally{done('#eaGo')}}}
+/* ---------- HORAS POR PERSONA (desde 2026-11-30 c) ----------
+   Para cada persona y día: presencia (fichada del panel de horas: entrada E: del reloj o 06:00 + llegada tarde, salida S: o
+   entrada + horas totales; si ese día no hay fichadas cargadas, el turno de 6 a 14) contra lo registrado en el panel:
+   producción (taller, tandas de pintura donde figura, tareas de armado donde figura), no productivo (paradas del taller a su nombre,
+   paradas de la cadena de pintura y de su mesa de armado ese día), mantenimiento (trabajos de mantenimiento donde figura) y pausas.
+   Se cuenta por minuto (lo simultáneo una sola vez). Sin registrar = presencia − lo registrado − refrigerio (si no registró pausas). */
+const HPP={area:'',
+  win(pid,f){const st=S.horas?estadoHoras(pid,f):null;const wd=new Date(f+'T12:00:00').getDay();const lab=wd>0&&wd<6&&!(S.horasVac?.feriados||[]).includes(f);
+    const c=cfgA('taller');const t0=toMin(c.ini||'06:00'),t1=toMin(c.fin||'14:00');
+    if(st&&st.aus)return {aus:true,label:st.label};
+    if(st&&st.k==='presente'){const e=empleadoHoras(pid);const [y,m,d]=f.split('-');const x=(e?.dias||[]).find(z=>z.date===`${d}/${m}/${y}`)||{};const o=String(x.obs||'');
+      const hm=v=>{const p=String(v||'').split(':').map(Number);return (p[0]||0)*60+(p[1]||0)};
+      const mE=o.match(/(?:^|[^A-Za-z])E\s*:?\s*(\d{1,2}:\d{2})/i),mS=o.match(/(?:^|[^A-Za-z])S\s*:?\s*(\d{1,2}:\d{2})/i);
+      const ini=mE?toMin(mE[1]):t0+hm(x.tarde);let fin=mS?toMin(mS[1]):(hm(x.total)?ini+hm(x.total):t1-hm(x.salida_anticipada));if(!(fin>ini))fin=t1;
+      return {ini,fin,src:'fichada'}}
+    const sinDatos=!S.horas||st===null||(st&&(st.sinDatos||st.k==='nf'))||sinFichadas(f);
+    if(lab&&sinDatos)return {ini:t0,fin:t1,src:'turno'};
+    return {ini:t0,fin:t1,src:'turno',soloSiHay:true}},
+  /* intervalos registrados por persona y día: {pid:{fecha:[[a,b,cat,txt]]}} cat: p=producción, n=no productivo, m=mantenimiento, z=pausa */
+  regs(d0,d1){const R={};const add=(pid,f,a,b,cat,txt)=>{if(!pid||a==null||b==null||!(b>a))return;((R[pid]=R[pid]||{})[f]=R[pid][f]||[]).push([a,b,cat,txt])};
+    const iv=(ini,fin,min)=>{const a=toMin(ini);if(a==null)return [null,null];let b=fin?toMin(fin):null;if(b==null)b=a+(+min||0);if(b<a)b+=1440;return [a,b]};
+    for(const e of entries()){if(e.fecha<d0||e.fecha>d1||!e.operario)continue;const [a,b]=iv(e.ini,e.fin,e.min);const pa=e.tipo==='parada'?motivo(e.motivo):null;
+      add(e.operario,e.fecha,a,b,e.tipo==='prod'?'p':pa?.categoria==='pausa'?'z':'n',e.tipo==='prod'?'Taller: '+[e.centro,e.articulo,e.pieza].filter(Boolean).join(' '):'Taller: '+(pa?.nombre||'parada'))}
+    const pd={};for(const e of entPint()){if(e.fecha<d0||e.fecha>d1)continue;const [a,b]=iv(e.ini,e.fin,e.min);
+      if(e.tipo==='tanda'){for(const pid of e.pintores||[]){add(pid,e.fecha,a,b,'p','Pintura: '+[e.pieza,e.color].filter(Boolean).join(' '));(pd[e.fecha]=pd[e.fecha]||new Set()).add(pid)}}}
+    for(const e of entPint()){if(e.fecha<d0||e.fecha>d1||e.tipo!=='parada')continue;const [a,b]=iv(e.ini,e.fin,e.min);const pa=motivo(e.motivo);for(const pid of pd[e.fecha]||[])add(pid,e.fecha,a,b,pa?.categoria==='pausa'?'z':'n','Pintura: parada '+(e.motivoTxt||pa?.nombre||''))}
+    const md={};for(const e of entArm()){if(e.fecha<d0||e.fecha>d1||e.tipo!=='armado')continue;const [a,b]=iv(e.ini,e.fin,e.min);
+      for(const pid of e.personas||[]){const D=e.desdeP?.[pid],H=e.hastaP?.[pid];let x=a,y=b;if(D){const t=toMin(D);if(t!=null)x=Math.max(a,t<a?t+1440:t)}if(H){const t=toMin(H);if(t!=null)y=Math.min(b,t<a?t+1440:t)}
+        add(pid,e.fecha,x,y,'p','Armado '+(e.mesa||'')+': '+(e.code||e.fam||''));const k=e.fecha+'|'+(e.mesa||'');(md[k]=md[k]||[]).push([pid,x,y])}}
+    for(const e of entArm()){if(e.fecha<d0||e.fecha>d1||e.tipo!=='parada')continue;const [a,b]=iv(e.ini,e.fin,e.min);const pa=motivo(e.motivo);for(const pid of [...new Set((md[e.fecha+'|'+(e.mesa||'')]||[]).filter(([q,x,y])=>x<=b&&y>=a-5).map(z=>z[0]))])add(pid,e.fecha,a,b,pa?.categoria==='pausa'?'z':'n','Armado '+(e.mesa||'')+': parada '+(e.motivoTxt||pa?.nombre||''))}
+    for(const t of MT.todos())for(const x of t.ses||[]){if(!x.ini)continue;const f=String(x.ini).slice(0,10);if(f<d0||f>d1)continue;const a=toMin(String(x.ini).slice(11,16));let fin=x.fin?String(x.fin):'';
+      let b=fin?(fin.slice(0,10)===f?toMin(fin.slice(11,16)):1440):(f===today()?new Date().getHours()*60+new Date().getMinutes():a);for(const pid of t.tecs||[])add(pid,f,a,b,t.tipo==='viaje'?'n':'m',(t.tipo==='viaje'?'Viaje: ':'Mantenimiento: ')+MT.objLbl(t))}
+    return R},
+  personas(){const A=['taller','pintura','armado','expedicion','mantenimiento','matriceria'];const fa=S.areaFija||this.area;
+    return (S.M.personal?.items||[]).filter(p=>p.activo!==false&&A.includes(p.area||'taller')&&(!fa||(p.area||'taller')===fa||areaDe(p.id,today())===fa)).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'))},
+  calc(d0,d1){const R=this.regs(d0,d1);const hoy=today();const ahora=new Date().getHours()*60+new Date().getMinutes();const out=[];
+    const fechas=[];for(let f=d0;f<=d1&&f<=hoy;f=addDays(f,1))fechas.push(f);
+    for(const p of this.personas()){const pa=cfgA(OBJ_DEF[p.area]?p.area:'taller').pausa;const refr=+pa||30;
+      const x={p,area:p.area||'taller',dias:[],pres:0,P:0,N:0,M:0,Z:0,sr:0,fich:0,turno:0,aus:0};
+      for(const f of fechas){const L=R[p.id]?.[f]||[];const w=this.win(p.id,f);if(w.aus){x.aus++;if(!L.length)continue}
+        if(w.soloSiHay&&!L.length)continue;let ini=w.aus?null:w.ini,fin=w.aus?null:w.fin;if(f===hoy&&fin!=null)fin=Math.min(fin,ahora);
+        const cov=new Uint8Array(2880);const pr={p:4,m:3,n:2,z:1};for(const [a,b,c] of L)for(let m=Math.max(0,a);m<Math.min(2880,b);m++)if(pr[c]>cov[m])cov[m]=pr[c];
+        let P=0,M=0,N=0,Z=0;for(let m=0;m<2880;m++){const v=cov[m];if(v===4)P++;else if(v===3)M++;else if(v===2)N++;else if(v===1)Z++}
+        let pres=0,sr=0;const gaps=[];if(ini!=null&&fin>ini){pres=fin-ini;let g0=null;for(let m=ini;m<=fin;m++){const libre=m<fin&&!cov[m];if(libre&&g0==null)g0=m;if(!libre&&g0!=null){if(m-g0>5){gaps.push([g0,m]);sr+=m-g0}g0=null}}
+          if(!Z&&pres>=240){const q=Math.min(refr,sr);sr-=q;pres-=refr}}
+        x.dias.push({f,ini,fin,src:w.aus?'ausente':w.src,aus:!!w.aus,label:w.label,pres,P,M,N,Z,sr,gaps,L});x.pres+=pres;x.P+=P;x.M+=M;x.N+=N;x.Z+=Z;x.sr+=sr;if(w.aus);else if(w.src==='fichada')x.fich++;else x.turno++}
+      if(x.dias.length)out.push(x)}
+    return out.sort((a,b)=>b.sr-a.sr)},
+  render(box,d0,d1){this._r=[d0,d1];const L=this.calc(d0,d1);this._L=L;const h=m=>nf((m||0)/60,1);const pc=(a,b)=>b?pct(a/b):'–';
+    const T=L.reduce((t,x)=>{for(const k of ['pres','P','N','M','Z','sr'])t[k]+=x[k];return t},{pres:0,P:0,N:0,M:0,Z:0,sr:0});const fa=S.areaFija;
+    box.innerHTML=`<section class="panel"><div class="row" style="justify-content:space-between;align-items:flex-end;gap:10px"><div><h2 style="margin:0">Horas por persona</h2><p class="note" style="margin:4px 0 0">Presencia (fichada del reloj; si no hay fichadas cargadas, turno de 6 a 14) contra lo registrado en el panel. <b>Sin registrar</b> = tiempo presente sin ningún registro (huecos de más de 5 min), descontando el refrigerio si no se registró la pausa. Tocá una persona para ver sus días y los huecos.</p></div>
+      ${fa?'':`<label class="f" style="flex:0 0 190px">Área<select id="hpA"><option value="">Todo el personal</option>${['taller','pintura','armado','expedicion','mantenimiento','matriceria'].map(a=>`<option value="${a}" ${this.area===a?'selected':''}>${esc(AREAS_PL[a])}</option>`).join('')}</select></label>`}</div>
+      <div class="kpis" style="margin-top:10px"><div class="kpi"><b>${h(T.pres)}</b><span>hs de presencia</span></div><div class="kpi"><b>${h(T.P)}</b><span>hs en producción</span></div><div class="kpi"><b>${h(T.N+T.M)}</b><span>hs no productivas y mantenimiento</span></div><div class="kpi"><b class="${T.pres&&T.sr/T.pres>.1?'poor':''}">${h(T.sr)}</b><span>hs sin registrar (${pc(T.sr,T.pres)})</span></div></div></section>
+     <section class="panel">${L.length?`<div class="tw"><table><tr><th>Persona</th><th>Área</th><th class="n">Días</th><th class="n">Hs presencia</th><th class="n">Producción</th><th class="n">No productivo</th><th class="n">Mantenimiento</th><th class="n">Pausas</th><th class="n">Sin registrar</th><th class="n">% sin registrar</th><th>Presencia según</th></tr>
+      ${L.map((x,i)=>`<tr class="click" data-hpp="${i}"><td><b>${esc(x.p.nombre)}</b></td><td>${esc(AREAS_PL[x.area]||x.area)}</td><td class="n">${x.dias.filter(d=>!d.aus).length}${x.aus?` <span class="note">+${x.aus} aus.</span>`:''}</td><td class="n">${h(x.pres)}</td><td class="n">${h(x.P)}</td><td class="n">${h(x.N)}</td><td class="n">${h(x.M)}</td><td class="n">${h(x.Z)}</td><td class="n"><b class="${x.pres&&x.sr/x.pres>.15?'poor':''}">${h(x.sr)}</b></td><td class="n">${pc(x.sr,x.pres)}</td><td class="note">${x.fich?x.fich+' fichada':''}${x.fich&&x.turno?' · ':''}${x.turno?x.turno+' turno':''}</td></tr>`).join('')}</table></div>`:'<p class="note">No hay personas con presencia o registros en este período.</p>'}</section>`;
+    const sa=$('#hpA');if(sa)sa.onchange=()=>{this.area=sa.value;this.render(box,d0,d1)};
+    box.querySelectorAll('[data-hpp]').forEach(r=>r.onclick=()=>this.detalle(L[+r.dataset.hpp]))},
+  detalle(x){const h=m=>nf((m||0)/60,1);const hm=m=>m==null?'':minHM(Math.round(m)%1440);const m=document.createElement('div');m.className='modal';
+    const bar=d=>{if(d.ini==null)return '';const a0=Math.min(d.ini,...d.L.map(l=>l[0])),b0=Math.max(d.fin,...d.L.map(l=>l[1]));const W=Math.max(1,b0-a0);const col={p:'var(--ok)',m:'#4a7fd4',n:'var(--bad)',z:'#bbb'};
+      return `<div style="position:relative;height:16px;background:var(--badbg);border-radius:4px;margin-top:4px;overflow:hidden" title="Rojo claro: presente sin registrar">${d.L.map(([a,b,c,t])=>`<i title="${esc(hm(a)+'–'+hm(b)+' '+t)}" style="position:absolute;top:0;bottom:0;left:${(a-a0)/W*100}%;width:${Math.max(.3,(b-a)/W*100)}%;background:${col[c]}"></i>`).join('')}<i style="position:absolute;top:0;bottom:0;left:0;width:${(d.ini-a0)/W*100}%;background:var(--line)"></i><i style="position:absolute;top:0;bottom:0;left:${(d.fin-a0)/W*100}%;right:0;background:var(--line)"></i></div>`};
+    m.innerHTML=`<div class="dlg" style="width:min(900px,100%)"><div class="pzh" style="align-items:center"><h2 style="margin:0">${esc(x.p.nombre)} <span class="note">${esc(AREAS_PL[x.area]||'')}</span></h2><button class="btn link" data-x>Cerrar</button></div>
+     <p class="note" style="margin-top:0">Barra: <span style="color:var(--ok)">■</span> producción · <span style="color:#4a7fd4">■</span> mantenimiento · <span style="color:var(--bad)">■</span> no productivo · <span style="color:#999">■</span> pausa · fondo rojo claro = presente sin registrar.</p>
+     <div class="tw"><table><tr><th>Día</th><th>Presente</th><th class="n">Prod.</th><th class="n">No prod.</th><th class="n">Mant.</th><th class="n">Sin reg.</th><th style="min-width:260px">Día y huecos sin registrar</th></tr>
+     ${x.dias.slice().reverse().map(d=>`<tr><td style="white-space:nowrap">${DSEM[new Date(d.f+'T12:00:00').getDay()]} ${fmtD(d.f)}</td><td style="white-space:nowrap">${d.aus?`<span class="pill bad">${esc(d.label||'ausente')}</span>`:`${hm(d.ini)}–${hm(d.fin)} <span class="note">${d.src==='fichada'?'fichada':'turno'}</span>`}</td><td class="n">${h(d.P)}</td><td class="n">${h(d.N)}</td><td class="n">${h(d.M)}</td><td class="n"><b class="${d.sr>60?'poor':''}">${h(d.sr)}</b></td><td>${bar(d)}${d.gaps.length?`<div class="note" style="margin-top:3px">sin registrar: ${d.gaps.map(([a,b])=>hm(a)+'–'+hm(b)).join(', ')}</div>`:''}</td></tr>`).join('')}</table></div></div>`;
+    document.body.appendChild(m);m.onclick=e=>{if(e.target===m||e.target.hasAttribute('data-x'))m.remove()}},
+  excel(){if(typeof XLSX==='undefined'){toast('No se cargó la librería de Excel');return}const L=this._L||[];const h=m=>Math.round((m||0)/6)/10;const hm=m=>m==null?'':minHM(Math.round(m)%1440);
+    const R1=L.map(x=>({Persona:x.p.nombre,Área:AREAS_PL[x.area]||x.area,Días:x.dias.filter(d=>!d.aus).length,Ausencias:x.aus,'Hs presencia':h(x.pres),'Hs producción':h(x.P),'Hs no productivo':h(x.N),'Hs mantenimiento':h(x.M),'Hs pausas':h(x.Z),'Hs sin registrar':h(x.sr),'% sin registrar':x.pres?Math.round(x.sr/x.pres*1000)/10:null}));
+    const R2=L.flatMap(x=>x.dias.map(d=>({Persona:x.p.nombre,Área:AREAS_PL[x.area]||x.area,Fecha:d.f,Presencia:d.aus?(d.label||'ausente'):hm(d.ini)+'–'+hm(d.fin),'Según':d.aus?'':d.src,'Hs presencia':h(d.pres),'Hs producción':h(d.P),'Hs no productivo':h(d.N),'Hs mantenimiento':h(d.M),'Hs pausas':h(d.Z),'Hs sin registrar':h(d.sr),'Huecos sin registrar':d.gaps.map(([a,b])=>hm(a)+'–'+hm(b)).join(', ')})));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R1),'Por persona');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R2),'Por día');XLSX.writeFile(wb,'horas_por_persona_'+(this._r||[]).join('_a_')+'.xlsx')}};
 function indicadoresArmado(box,d0,d1){const E=entArm().filter(e=>e.fecha>=d0&&e.fecha<=d1);const T=E.filter(e=>e.tipo==='armado');if(!E.length){box.innerHTML='<div class="panel"><p class="note">No hay registros de armado en este período.</p></div>';return}
   const ag=(arr,key)=>{const m={};for(const e of arr){const k=key(e);if(k==null)continue;const x=m[k]=m[k]||{u:0,d:0,hh:0,s:0,r:0,us:0};const p=Math.max(1,(e.personas||[]).length);const hhE=hhDe(e);x.u+=+e.qty||0;x.us+=(+e.qty||0)*(usArm(e.code)||0);x.d+=(+e.dpint||0)+(+e.dprov||0)+(+e.dfab||0)+(+e.darm||0);x.hh+=hhE;const st=stdArm(e.code);if(st){x.s+=(+e.qty||0)/st;x.r+=hhE}}for(const x of Object.values(m))x.ef=x.r?x.s/x.r:null;return m};
   const tot=ag(T,()=>'t').t||{u:0,d:0,hh:0,ef:null};const par=E.filter(e=>e.tipo==='parada'&&motivo(e.motivo)?.categoria!=='pausa').reduce((a,e)=>a+(+e.min||0),0);let dp=0,dv=0,df=0,da=0;for(const e of T){dp+=+e.dpint||0;dv+=+e.dprov||0;df+=+e.dfab||0;da+=+e.darm||0}
