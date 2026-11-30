@@ -5053,7 +5053,7 @@ function opsMaestroLinea(o,l){const p=piezaMaestro(o,l);if(!p)return null;if(l.p
 function ordenesParaTiempos(){const d0=addDays(today(),-14);const rec=new Set();for(const p of S.partes||[])if(p.fecha>=d0)for(const it of p.items||[])if(it.op_id)rec.add(it.op_id);
   return S.ordenes.filter(o=>o.estado!=='cancelada'&&(abierta(o)||rec.has(o.id)))}
 function tiemposDesactualizados(os){const out=[];for(const o of os){const lineas=JSON.parse(JSON.stringify(o.lineas||[]));const ch=[];
-    for(const l of lineas){const M=opsMaestroLinea(o,l);if(!M)continue;for(const w of l.ops){const m=M.find(x=>x.seq==w.seq&&x.tipo===w.tipo);if(m&&(m.seg??null)!==(w.seg??null)){ch.push(`${l.pieza} ${w.op}: ${w.seg??'–'} → ${m.seg??'–'} s`);w.seg=m.seg??null}}}
+    for(const l of lineas){const M=opsMaestroLinea(o,l);if(!M)continue;for(const w of l.ops){/* el paso se identifica por su nombre (GU2, GU3…): si el listado cambió el orden o agregó pasos, no se cruzan tiempos de otra operación */const mm=M.filter(x=>x.op===w.op&&x.tipo===w.tipo);const m=mm.length===1?mm[0]:mm.find(x=>x.seq==w.seq);if(m&&(m.seg??null)!==(w.seg??null)){ch.push(`${l.pieza} ${w.op}: ${w.seg??'–'} → ${m.seg??'–'} s`);w.seg=m.seg??null}}}
     if(ch.length)out.push({o,lineas,ch})}return out}
 async function recalcRegistrosOP(oid,lineas){const docs=new Set();for(const p of S.partes)for(const it of p.items||[])if(it.op_id===oid)docs.add(p.id);let n=0;
   for(const d of docs)await mutarParte(d,a=>{for(const it of a){if(it.op_id!==oid||it.tipo!=='prod')continue;const l=lineas.find(x=>x.pieza===it.pieza);const w=l?.ops.find(x=>x.seq==it.seq);if(!w)continue;const seg=w.seg||null;
