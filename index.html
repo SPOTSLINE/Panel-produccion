@@ -1831,8 +1831,8 @@ async guardar(){const err=$('#bErr');err.textContent='';const d=this.draft;
     await S.db.doc('maestro/productos').set(all);await S.db.doc('maestro/vinculos').set(v);
     this.dirty=false;this.draft=null;toast('Listado de operaciones de '+this.sel+' guardado'+(aplicar?`, y la pieza actualizada en ${new Set(prop.map(x=>x.f)).size} listas más`:''));this.render();
     /* órdenes abiertas que quedaron con los tiempos viejos */
-    setTimeout(async()=>{try{const L=tiemposDesactualizados(S.ordenes.filter(abierta));if(!L.length)return;
-      if(!confirm(`Hay ${L.length} órdenes abiertas con los tiempos anteriores:\n\n${L.slice(0,8).map(x=>'OP '+x.o.numero+': '+x.ch.slice(0,3).join(', ')+(x.ch.length>3?'…':'')).join('\n')}${L.length>8?'\n…':''}\n\n¿Pasarles los tiempos nuevos? También se recalcula la eficiencia de lo que ya se registró en esas órdenes.`))return;
+    setTimeout(async()=>{try{const L=tiemposDesactualizados(ordenesParaTiempos());if(!L.length)return;
+      if(!confirm(`Hay ${L.length} órdenes (abiertas o con producción en las últimas 2 semanas) con los tiempos anteriores:\n\n${L.slice(0,8).map(x=>'OP '+x.o.numero+': '+x.ch.slice(0,3).join(', ')+(x.ch.length>3?'…':'')).join('\n')}${L.length>8?'\n…':''}\n\n¿Pasarles los tiempos nuevos? También se recalcula la eficiencia de lo que ya se registró en esas órdenes.`))return;
       const n=await aplicarTiemposOPs(L);toast(`Tiempos actualizados en ${L.length} órdenes${n?` y ${n} registros`:''}`)}catch(e){toast('No se pudieron actualizar las órdenes')}},600)}
   catch(e){err.textContent='No se pudo guardar. Probá de nuevo.'}finally{done('#bSave')}}
 };
@@ -5047,6 +5047,9 @@ function piezaMaestro(o,l){const it=S.M.productos?.items||{};const f=famDeOP(o);
 /* tiempos del listado de operaciones → órdenes abiertas. Solo cambia el tiempo (seg) de cada paso que sigue igual (mismo número y máquina);
    si la pieza va por un proceso alternativo, toma los tiempos de ese alternativo. Los registros ya cargados de esas órdenes se recalculan. */
 function opsMaestroLinea(o,l){const p=piezaMaestro(o,l);if(!p)return null;if(l.proceso?.alt){const a=(p.alts||[]).find(x=>x.nombre===l.proceso.nombre);return a?a.ops.map((w,k)=>({...w,seq:w.seq??k+1})):null}return p.ops}
+/* órdenes a las que les corresponden los tiempos nuevos: las abiertas y las que tuvieron producción en las últimas dos semanas (aunque ya estén completas o cerradas), así se recalcula la eficiencia de lo reciente */
+function ordenesParaTiempos(){const d0=addDays(today(),-14);const rec=new Set();for(const p of S.partes||[])if(p.fecha>=d0)for(const it of p.items||[])if(it.op_id)rec.add(it.op_id);
+  return S.ordenes.filter(o=>o.estado!=='cancelada'&&(abierta(o)||rec.has(o.id)))}
 function tiemposDesactualizados(os){const out=[];for(const o of os){const lineas=JSON.parse(JSON.stringify(o.lineas||[]));const ch=[];
     for(const l of lineas){const M=opsMaestroLinea(o,l);if(!M)continue;for(const w of l.ops){const m=M.find(x=>x.seq==w.seq&&x.tipo===w.tipo);if(m&&(m.seg??null)!==(w.seg??null)){ch.push(`${l.pieza} ${w.op}: ${w.seg??'–'} → ${m.seg??'–'} s`);w.seg=m.seg??null}}}
     if(ch.length)out.push({o,lineas,ch})}return out}
