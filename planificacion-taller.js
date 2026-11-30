@@ -49,7 +49,7 @@
           var SM=self.semana(p.id),zf=z._fin;var hor=zf&&zf.di>0?reloj(r.ini)+' → <b>'+diaCorto(zf.dia)+' '+reloj(zf.t)+'</b>':reloj(r.ini)+'–'+reloj(r.fin);
           return '<tr><td class="note">'+hor+'</td><td>'+escx(z.txt||txtDe(z.ord))+(sobra?' <span class="pill lamp">más de lo que falta ('+nfx(Math.max(0,falta-otros))+')</span>':'')+'</td>'+
             '<td><input type="number" min="0" step="1" data-tq="'+escx(p.id)+'|'+i+'" value="'+(+z.qty||0)+'" '+(ed?'':'disabled')+' style="width:90px"></td>'+
-            '<td>'+(z.seg?hm(r.min)+' h':'<span class="pill bad">sin tiempo</span>')+'</td><td>'+(ed?'<button class="btn link" data-tu="'+escx(p.id)+'|'+i+'" title="Subir">↑</button><button class="btn link" data-tx="'+escx(p.id)+'|'+i+'">quitar</button>':'')+'</td></tr>'}).join('');
+            '<td>'+(z.seg?hm(r.min)+' h':'<span class="pill bad">sin tiempo</span>')+'</td><td>'+(ed?'<span class="ordb"><button class="btn" data-tu="'+escx(p.id)+'|'+i+'" title="Subir (hacer antes)">▲</button><button class="btn" data-td="'+escx(p.id)+'|'+i+'" title="Bajar (hacer después)">▼</button></span> <button class="btn link" data-tx="'+escx(p.id)+'|'+i+'">quitar</button>':'')+'</td></tr>'}).join('');
         var add=ed?(maqs.length?(opts.length?'<select data-ta="'+escx(p.id)+'" style="min-width:260px;max-width:520px"><option value="">+ Agregar tarea…</option>'+opts.map(function(o){return '<option value="'+escx(o.k)+'">'+escx(o.t)+'</option>'}).join('')+'</select>':'<span class="note">No hay órdenes pendientes para '+escx(maqs.join(' / '))+'</span>'):'<span class="note">Asignale primero una máquina</span>'):'';
         return '<div class="ptl"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>'+escx(p.nombre)+'</b> <span class="note">'+escx(maqs.join(' + ')||'sin máquina')+'</span></div>'+
           '<div class="row" style="gap:10px;align-items:center"><label class="note" style="display:inline-flex;gap:4px;align-items:center">Horas extra <input type="number" min="0" max="6" step="1" data-th="'+escx(p.id)+'" value="'+(+x.hx||0)+'" '+(ed?'':'disabled')+' style="width:56px"></label>'+
@@ -85,6 +85,8 @@
       box.querySelectorAll('[data-tq]').forEach(function(i){i.onchange=function(){var a=i.dataset.tq.split('|');self.tareas(a[0])[+a[1]].qty=Math.max(0,Math.round(+i.value||0));mark();self.render()}});
       box.querySelectorAll('[data-tx]').forEach(function(b){b.onclick=function(){var a=b.dataset.tx.split('|');self.tareas(a[0]).splice(+a[1],1);mark();self.render()}});
       box.querySelectorAll('[data-tu]').forEach(function(b){b.onclick=function(){var a=b.dataset.tu.split('|'),T=self.tareas(a[0]),i=+a[1];if(i>0){var z=T[i];T[i]=T[i-1];T[i-1]=z;mark();self.render()}}});
+      box.querySelectorAll('[data-td]').forEach(function(b){b.onclick=function(){var a=b.dataset.td.split('|'),T=self.tareas(a[0]),i=+a[1];if(i<T.length-1){var z=T[i];T[i]=T[i+1];T[i+1]=z;mark();self.render()}}});
+      if(!document.getElementById('ordbCss')){var cs=document.createElement('style');cs.id='ordbCss';cs.textContent='.ordb{display:inline-flex;gap:4px;vertical-align:middle}.ordb .btn{padding:2px 9px;min-width:30px;font-size:13px;line-height:20px}';document.head.appendChild(cs)}
       box.querySelectorAll('[data-th]').forEach(function(i){i.onchange=function(){self.it(i.dataset.th).hx=Math.max(0,Math.round(+i.value||0));mark();self.render()}});
     };
 
