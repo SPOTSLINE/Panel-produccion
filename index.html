@@ -4,7 +4,7 @@
 <script>/* Entrada de operarios (Mi Spotsline, QR, celular o PC de sector): antes de que el candado decida, si este equipo es
    de un operario y no tiene sesión del Panel de Paneles, la dirección se lleva a su pantalla de operario. Así una recarga,
    el botón atrás o abrir la dirección sin #… nunca lo mandan a ingresar al Panel de Paneles. */
-(function(){try{var LIB='ot,pantalla,ingreso,pintura,armado,mant,planta,instructivo'.split(','),h=(location.hash||'').replace(/^#/,''),v=h.split('/')[0];
+(function(){try{var LIB='ot,pantalla,ingreso,pintura,armado,mant,expedicion,planta,instructivo'.split(','),h=(location.hash||'').replace(/^#/,''),v=h.split('/')[0];
  var ss=function(k){try{return sessionStorage.getItem(k)}catch(e){return null}},ls=function(k){try{return localStorage.getItem(k)}catch(e){return null}};
  if(ls('sb-fzylibnqqjznaddgpsjt-auth-token'))return; /* tiene sesión del Panel de Paneles: decide el candado */
  var sup=ss('spl.modoSup')==='1',casa=null;
@@ -15,7 +15,7 @@
  if(!casa)return;
  if(LIB.indexOf(v)>=0){if(ss('rrhh_tok')&&!sup&&v&&v!=='planta'&&v!=='instructivo'&&v!=='ingreso'){try{sessionStorage.setItem('spl.opCasa',v==='ot'?'ot':v)}catch(e){}}return}
  history.replaceState(null,'',location.pathname+location.search+'#'+casa)}catch(e){}})();</script>
-<script src="/Paneldepaneles/candado.js" data-panel="produccion" data-sin-login="ot,pantalla,ingreso,pintura,armado,mant,planta,instructivo"></script>
+<script src="/Paneldepaneles/candado.js" data-panel="produccion" data-sin-login="ot,pantalla,ingreso,pintura,armado,mant,expedicion,planta,instructivo"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Spotsline Producción</title>
@@ -327,6 +327,7 @@ body.tvon .app{display:none}
     <a href="#pintura" data-v="pintura">Pintura</a>
     <a href="#armado" data-v="armado">Armado</a>
     <a href="#mant" data-v="mant">Mantenimiento</a>
+    <a href="#expedicion" data-v="expedicion">Expedición</a>
     <div class="grp">Análisis</div>
     <a href="#indicadores" data-v="indicadores">Indicadores</a>
     <a href="#maestro" data-v="maestro">Maestro</a>
@@ -335,7 +336,7 @@ body.tvon .app{display:none}
     <a href="#sugerencias" id="sugBtn" class="hide">Buzón de sugerencias</a>
     <a href="#" id="bzBtn" class="hide">Pedidos de mejora</a>
     <div class="foot" id="perfilFoot"></div>
-    <div class="foot" style="margin-top:0;padding-top:0;font-size:11px;opacity:.45">Versión 2026-11-30 c</div>
+    <div class="foot" style="margin-top:0;padding-top:0;font-size:11px;opacity:.45">Versión 2026-12-01 a</div>
   </nav>
   <main id="main"><p class="note">Cargando…</p></main>
 </div>
@@ -507,7 +508,7 @@ function writeParte(fecha,mutate){
 
 /* ---------- vistas ---------- */
 const V={};
-const AYSEC={mant:'mant',general:'indicadores',plan:'importar',taller:'taller',indicadores:'indicadores',maestro:'ldm'};
+const AYSEC={mant:'mant',expedicion:'expedicion',general:'indicadores',plan:'importar',taller:'taller',indicadores:'indicadores',maestro:'ldm'};
 function header(t,lead){return `<h1>${t}</h1><p class="lead">${lead} <a class="help" href="#instructivo/${AYSEC[S.view]||''}">Ver instructivo</a>${['planta','armado','pintura','taller','pantalla'].includes(S.view)?VIS.boton():''}</p>`+(S.supaErr?`<div class="banner" style="border-color:var(--bad);background:var(--badbg)"><b>No se pudo conectar con la base compartida de Supabase</b> ${S.supaErr==='tabla'?'porque la tabla <b>'+SUPA.tabla+'</b> todavía no existe. Hay que crearla una vez en Supabase (SQL Editor) con el script que acompaña este archivo.':S.supaErr==='columna'?'porque la tabla <b>'+SUPA.tabla+'</b> existe pero le falta la columna <b>updated_at</b>. Volvé a correr el script SQL completo.':'. Revisá la conexión a internet y recargá.'}<br><span class="note">Detalle de Supabase: ${esc(S.supaDet||'')}</span> Mientras tanto estás en modo local: lo que cargues queda solo en esta computadora.</div>`:'')+(S.local?`<div class="banner"><b>Modo local.</b> Estás usando una copia fuera de claude.ai: los maestros vienen incluidos en el archivo y lo que cargues se guarda solo en esta computadora y navegador, sin compartirse. <span class="row" style="display:inline-flex;gap:6px;margin-left:6px"><button class="btn sm" onclick="respaldo()">Descargar respaldo</button><button class="btn sec sm" onclick="restaurar()">Restaurar respaldo</button></span></div>`:S.live?'':`<div class="banner">Conectando con los datos…</div>`)+(S.live&&!S.M.productos&&S.loaded.productos?`<div class="banner">El maestro de productos todavía no está cargado.</div>`:'')}
 
 /* GENERAL */
@@ -1973,6 +1974,14 @@ bindNec(box){const b=$('#lNx');if(!b)return;b.onclick=()=>{if(typeof XLSX==='und
 
 /* ---------- INSTRUCTIVO ---------- */
 const AYUDA=[
+ {id:'expedicion',t:'Expedición',h:`<p class="note">Instructivo: <b>Registro de tareas de expedición</b> · 01/12/2026 · Rev. 01</p><p>Cada persona de expedición registra en qué tarea está. Hace una sola tarea a la vez: si cambia de tarea, la anterior queda en pausa y después la retoma con un toque.</p>
+  <ol><li><b>Ingreso:</b> en Maestro &gt; Personal la persona tiene sector <b>Expedición</b> y una <b>clave de operario</b>. Entra desde <b>Mi Spotsline</b> (botón Producción) y va directo a Expedición; o desde la PC o el celular del sector con el link <code>…#expedicion</code>, eligiendo su nombre y su clave.</li>
+  <li><b>Empezar:</b> toca la tarea: Preparado de FC, Recepción de mercadería, Carga y descarga, Entrega de pedidos, Preparado para logística, Devoluciones, Orden y limpieza u Otros (en Otros escribe qué hace). Puede anotar el cliente, pedido o proveedor (opcional) y toca <b>Empezar ahora</b>.</li>
+  <li><b>Cambiar de tarea:</b> ejemplo: está armando una FC y viene un cliente a retirar. Toca <b>Entrega de pedidos</b>: la FC queda <b>en pausa</b> y el tiempo de la entrega se cuenta aparte. Al tocar <b>Terminé</b> en la entrega, le pregunta <b>¿Volvés a lo que dejaste?</b> y con un toque retoma la FC. Las tareas en pausa también quedan en la lista <b>En pausa para retomar</b>.</li>
+  <li><b>Pausa:</b> para refrigerio, fin del turno, si lo llaman de otro sector u otro motivo. No hace falta pausar para cambiar a otra tarea de expedición.</li>
+  <li><b>Terminé:</b> pone la hora real (viene la hora actual). Al terminar un <b>Preparado de FC</b> carga la cantidad de <b>remitos</b>, <b>cajas</b>, <b>bultos</b> y <b>pallets</b>. Si una tarea quedó abierta de otro día, pide la fecha y hora en que terminó.</li>
+  <li><b>Supervisión (PC):</b> pantalla Expedición: <b>En vivo</b> (qué hace cada uno, horas y FC de hoy), <b>Registros</b> (todas las tareas con filtros; el supervisor corrige horarios, tramos y cantidades, termina o borra), <b>Resumen</b> (horas por tarea, por persona y por día; FC, remitos, cajas, bultos, pallets y remitos por hora de FC; Excel) y <b>Cargar por una persona</b> (para cargarle una tarea a alguien sin celular). En Planta en vivo &gt; Expedición se ve qué está haciendo cada uno.</li>
+  <li><b>Horas:</b> se cuenta solo el tiempo trabajado en cada tarea (sin las pausas). En Indicadores &gt; Horas por persona, las tareas de expedición cuentan como producción, salvo Orden y limpieza, que cuenta como no productivo; lo que queda sin ninguna tarea sale como sin registrar.</li></ol>`},
  {id:'mant',t:'Mantenimiento y matricería',h:`<p>Registro de los trabajos de mantenimiento y matricería. Los técnicos cargan desde el celular; supervisión y planificación ven todo desde la PC.</p>
   <ol><li><b>Ingreso del técnico:</b> en Maestro &gt; Personal la persona tiene sector <b>Mantenimiento</b> o <b>Matricería</b> y una clave de operario. Entra desde <b>Mi Spotsline</b> (botón Producción, si está habilitado en Producción) y va directo a Mantenimiento; o con el link <code>…#mant</code>, eligiendo su nombre y poniendo la clave.</li>
   <li><b>Empezar un trabajo:</b> tipo (preventivo, correctivo, mejora, desarrollo de matriz, cambio de molde u otro); sobre qué: <b>equipo</b> o <b>matriz</b> se buscan escribiendo (ej. "balancín 4", "BA4", "láser", "zunchadora", "matriz 19" o el producto) y se toca el que corresponde; si no está en la lista, "Otro equipo" / "Otra matriz" y se escribe. <b>Otro</b> (lo que no es un equipo ni una matriz): se elige la categoría (edilicio, instalación de aire, eléctrica, herramientas…) y se escribe dónde o qué; qué pasa; si la máquina está parada; y si trabaja con otro técnico. La hora de inicio se toma sola.</li>
@@ -2631,7 +2640,7 @@ function crearOrdenOperario(yo){const per=persObj(yo);if(!per?.creaOrd){toast('N
     const doc={numero:num,articulo:art,cantidad,fecha_req:today(),prioridad:'normal',notas:`Creada desde el celular por ${per.nombre}${obs?': '+obs:''}`,estado:'lanzada',creada:new Date().toISOString(),creada_por:S.uid||null,creada_por_op:yo,creada_por_nombre:per.nombre,origen:'operario',lineas,modelo_odoo:'mrp.production'};
     if(busy('#coGo'))return;try{await S.db.collection('ordenes').doc(id).set(doc);box.remove();toast('Orden '+num+' creada');location.hash='ot/p/'+encodeURIComponent(id)+'/0'}catch(e){E.textContent='No se pudo guardar. Revisá la conexión.'}finally{done('#coGo')}}}
 V.ot={keys:[],
-mount(sel,rest){{const po=portalOpVigente();if(po&&!sel&&VISTA_AREA(po.area)==='mant'){location.hash='mant';return}}document.body.classList.add('solo');this.pz=null;this.otra=null;this.prep=sel==='prep';if(this.prep){this.keys=[];this.render();return}if(sel==='p'&&rest&&rest.length>=2){this.pz=[decodeURIComponent(rest[0]),rest[1]];this.keys=[];this.render();return}if(sel==='g'&&rest&&rest[0])this.keys=rest[0].split('~').map(kParse);else if(sel)this.keys=[[decodeURIComponent(sel),...(rest||[])]];else this.keys=[];this.render()},
+mount(sel,rest){{const po=portalOpVigente();if(po&&!sel&&['mant','expedicion'].includes(VISTA_AREA(po.area))){location.hash=VISTA_AREA(po.area);return}}document.body.classList.add('solo');this.pz=null;this.otra=null;this.prep=sel==='prep';if(this.prep){this.keys=[];this.render();return}if(sel==='p'&&rest&&rest.length>=2){this.pz=[decodeURIComponent(rest[0]),rest[1]];this.keys=[];this.render();return}if(sel==='g'&&rest&&rest[0])this.keys=rest[0].split('~').map(kParse);else if(sel)this.keys=[[decodeURIComponent(sel),...(rest||[])]];else this.keys=[];this.render()},
 unmount(){document.body.classList.remove('solo')},
 ctxs(keys){return (keys||this.keys).map(k=>({k,c:ctxKey(k)}))},
 yo(){const po=portalOpVigente();if(po)return po.op;const id=lsGet('yo');const p=(S.M.personal?.items||[]).find(p=>p.id===id&&p.activo!==false);if(!p)return '';if(cfgOp().pedirClave&&(!p.pinq||lsGet('yoh')!==p.pinq))return '';return id},
@@ -3585,8 +3594,8 @@ function derivar(pid){const p=persObj(pid);if(!p)return;const act=(S.derivs||[])
 
 /* perfiles */
 const PERF_DEF=[{id:'plan',nombre:'Planificación',vistas:'*',area:null,pin:null},{id:'taller',nombre:'Fábrica',vistas:['planta','taller','indicadores','instructivo'],area:'taller',pin:null,editar:true},
- {id:'pintura',nombre:'Pintura',vistas:['planta','pintura','indicadores','instructivo'],area:'pintura',pin:null,editar:true},{id:'armado',nombre:'Armado',vistas:['planta','armado','indicadores','instructivo'],area:'armado',pin:null,editar:true},{id:'expedicion',nombre:'Expedición',vistas:['planta','instructivo'],area:'expedicion',pin:null,editar:true}];
-const VISTAS_PL={auditoria:'Registro de cambios',general:'General',planta:'Planta en vivo',pantalla:'Pantalla en vivo (TV)',plan:'Planificación',taller:'Fábrica (taller)',pintura:'Pintura',armado:'Armado',indicadores:'Indicadores',maestro:'Maestro',instructivo:'Instructivo',mant:'Mantenimiento y matricería'};
+ {id:'pintura',nombre:'Pintura',vistas:['planta','pintura','indicadores','instructivo'],area:'pintura',pin:null,editar:true},{id:'armado',nombre:'Armado',vistas:['planta','armado','indicadores','instructivo'],area:'armado',pin:null,editar:true},{id:'expedicion',nombre:'Expedición',vistas:['planta','expedicion','instructivo'],area:'expedicion',pin:null,editar:true}];
+const VISTAS_PL={auditoria:'Registro de cambios',general:'General',planta:'Planta en vivo',pantalla:'Pantalla en vivo (TV)',plan:'Planificación',taller:'Fábrica (taller)',pintura:'Pintura',armado:'Armado',indicadores:'Indicadores',maestro:'Maestro',instructivo:'Instructivo',mant:'Mantenimiento y matricería',expedicion:'Expedición'};
 async function hashPin(pin){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('spl|'+pin));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=0;for(const c of 'spl|'+pin)h=(h*31+c.charCodeAt(0))|0;return 'x'+h}}
 const PERMISOS={plan:['Planificar','Lanzar y ajustar órdenes, órdenes de pintura y armado, ordenar líneas, estándares y objetivos'],maestro:['Editar maestros','Listados de operaciones, máquinas, personal, motivos y planilla de maestros'],
   cargar:['Cargar producción','Empezar y terminar en las líneas de pintura y armado, carga manual del taller'],editar:['Editar y borrar registros','Corregir o borrar registros y movimientos (los registros de armado solo los edita o borra el planificador)'],derivar:['Derivar personal','Mandar personal a otro sector y asignar pintores y mesas'],mant:['Maestros de mantenimiento','Solo en Mantenimiento y matricería: agregar equipos y matrices, categorías, check lists y planes preventivos (sin entrar al Maestro)'],usuarios:['Usuarios y permisos','Crear usuarios, claves y permisos; poner los datos en cero']};
@@ -3601,7 +3610,7 @@ function enModoPlanta(){return !!(window.PORTAL&&window.PORTAL.planta)}
 function perfilActual(){{const po=portalOpVigente();let s0=null;try{s0=JSON.parse(localStorage.getItem('spl.sesion')||'null')}catch(e){}if(po&&!(s0&&s0.id)&&AREAS_OP_PANEL.includes(po.area)){const per=persObj(po.op);const base=perfiles().find(x=>x.id===po.area);return {id:'op:'+per.id,op:per.id,nombre:per.nombre,area:po.area,vistas:[VISTA_AREA(po.area),'planta','instructivo'],permisos:{cargar:true},pin:per.pinq||'',operario:true,portal:true,base:base?.nombre||null}}}let s=null;try{s=JSON.parse(localStorage.getItem('spl.sesion')||'null')}catch(e){}if(!accesoActivo()&&!enModoPlanta())return perfiles().find(p=>p.id==='plan')||PERF_DEF[0];
   if(s&&s.op)return perfilOperario(s);const p=s&&perfiles().find(x=>x.id===s.id);return p&&p.pin&&p.pin===s.h?p:null}
 /* operario de pintura o armado que entra al panel con su nombre y su clave de operario (la del QR) */
-const AREAS_OP_PANEL=['pintura','armado','mantenimiento','matriceria'];
+const AREAS_OP_PANEL=['pintura','armado','mantenimiento','matriceria','expedicion'];
 const VISTA_AREA=a=>a==='mantenimiento'||a==='matriceria'?'mant':a;
 const opAreasHash=hv=>hv==='mant'?['mantenimiento','matriceria']:AREAS_OP_PANEL.includes(hv)?hv:null;
 function perfilOperario(s){const per=(S.M.personal?.items||[]).find(x=>x.id===s.op);if(!per||per.activo===false||!per.pinq||per.pinq!==s.h)return null;
@@ -3639,7 +3648,7 @@ function pantallaLogin(){document.body.classList.add('solo');const P=perfiles().
 function htmlAccesos(){const P=perfiles();const ed=S.puedeUsuarios;const secLbl=a=>a?(AREAS_PL[a]||a):'Todos';const co=cfgOp();
   return `<section class="panel"><h2>Operarios (celular con QR)</h2><p class="note" style="margin-top:-4px">Los operarios entran escaneando el QR de la orden y solo pueden cargar su producción. Con el ingreso con usuario activado, cualquier otra pantalla les pide usuario y clave.</p>
    <div class="chips" style="flex-direction:column;align-items:stretch">${[['pedirClave','Pedir clave al operario','Cada persona usa su clave de operario (se asigna en Maestro > Personal). Sin clave no puede cargar a su nombre.'],['cargaManual','Permitir "Cargar a mano" en el celular','Si está apagado, solo se carga con Empecé y Terminé, con la hora real.'],['volverPanel','Mostrar "Volver al panel" en el celular','Para usar el celular también como panel.']].map(([k,n,d])=>`<label class="chip" style="justify-content:space-between"><span><input type="checkbox" data-oc="${k}" ${co[k]?'checked':''} ${ed?'':'disabled'} style="width:auto"> <b>${n}</b></span><span class="note">${d}</span></label>`).join('')}</div></section>`+`<section class="panel"><h2>Ingreso de planta (pintura y armado)</h2><p class="note" style="margin-top:-4px">Como el QR de los operarios: entran sin usuario del Panel de Paneles (con el usuario Planta) y acá eligen su usuario de este panel y la clave. Sirve para los usuarios operativos y supervisores de Pintura y Armado. Guardá el link en la PC o el celular de cada sector.</p>
-   <div class="row" style="align-items:center;gap:8px">${[['ingreso','Elegir usuario'],['pintura','Pintura'],['armado','Armado'],['mant','Mantenimiento y matricería']].map(([h,n])=>`<span class="chip" style="gap:6px"><b>${n}</b> <code style="font-size:12px">${esc(appURL()+'#'+h)}</code> <button class="btn link" data-cpl="${esc(appURL()+'#'+h)}">copiar</button></span>`).join('')}</div>
+   <div class="row" style="align-items:center;gap:8px">${[['ingreso','Elegir usuario'],['pintura','Pintura'],['armado','Armado'],['mant','Mantenimiento y matricería'],['expedicion','Expedición']].map(([h,n])=>`<span class="chip" style="gap:6px"><b>${n}</b> <code style="font-size:12px">${esc(appURL()+'#'+h)}</code> <button class="btn link" data-cpl="${esc(appURL()+'#'+h)}">copiar</button></span>`).join('')}</div>
    <p class="note" style="margin:8px 0 0">Con estos links, las demás pantallas (Planificación, Maestro, Taller…) siguen pidiendo el usuario del Panel de Paneles si se abren directo.</p></section>`+(ed?`<section class="panel" style="border-color:var(--bad)"><div class="pzh" style="align-items:center"><span><b>Datos de prueba</b><br><span class="note">Borra órdenes, registros y movimientos para arrancar de cero. Los maestros no se tocan.</span></span><button class="btn sec" id="rsOpen">Poner los datos en cero</button></div></section>`:'')+
   `<section class="panel"><div class="pzh" style="align-items:center"><h2 style="margin:0">Usuarios y permisos</h2>${ed?'<button class="btn" id="usNew">Nuevo usuario</button>':''}</div>
    <p class="note">${accesoActivo()?'El ingreso con usuario y clave está activo.':'Hoy cualquiera que abre la página entra con todos los permisos. Al guardar un usuario con clave y permiso de "Usuarios y permisos", se activa el ingreso con usuario y clave.'} Las claves ordenan qué ve y qué hace cada uno; no reemplazan una seguridad fuerte.</p>
@@ -4667,6 +4676,8 @@ const HPP={area:'',
     for(const e of entArm()){if(e.fecha<d0||e.fecha>d1||e.tipo!=='parada')continue;const [a,b]=iv(e.ini,e.fin,e.min);const pa=motivo(e.motivo);for(const pid of [...new Set((md[e.fecha+'|'+(e.mesa||'')]||[]).filter(([q,x,y])=>x<=b&&y>=a-5).map(z=>z[0]))])add(pid,e.fecha,a,b,pa?.categoria==='pausa'?'z':'n','Armado '+(e.mesa||'')+': parada '+(e.motivoTxt||pa?.nombre||''))}
     for(const t of MT.todos())for(const x of t.ses||[]){if(!x.ini)continue;const f=String(x.ini).slice(0,10);if(f<d0||f>d1)continue;const a=toMin(String(x.ini).slice(11,16));let fin=x.fin?String(x.fin):'';
       let b=fin?(fin.slice(0,10)===f?toMin(fin.slice(11,16)):1440):(f===today()?new Date().getHours()*60+new Date().getMinutes():a);for(const pid of t.tecs||[])add(pid,f,a,b,t.tipo==='viaje'?'n':'m',(t.tipo==='viaje'?'Viaje: ':'Mantenimiento: ')+MT.objLbl(t))}
+    for(const t of EXP.todos())for(const x of t.ses||[]){if(!x.ini)continue;const f=String(x.ini).slice(0,10);if(f<d0||f>d1)continue;const a=toMin(String(x.ini).slice(11,16));let b;if(x.fin){const fn=String(x.fin);b=fn.slice(0,10)===f?toMin(fn.slice(11,16)):1440}else{const fe=EXP.sesFin(x);b=fe.getHours()*60+fe.getMinutes()}
+      add(t.pid,f,a,b,EXP_NOPROD.includes(t.tipo)?'n':'p','Expedición: '+EXP.lbl(t))}
     return R},
   personas(){const A=['taller','pintura','armado','expedicion','mantenimiento','matriceria'];const fa=S.areaFija||this.area;
     return (S.M.personal?.items||[]).filter(p=>p.activo!==false&&A.includes(p.area||'taller')&&(!fa||(p.area||'taller')===fa||areaDe(p.id,today())===fa)).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'))},
@@ -4815,6 +4826,7 @@ function miSector(){return S.areaFija?sectorDeArea(S.areaFija):null}
 function puedeManejar(pid){if(!S.puedeDerivar)return false;if(!S.areaFija)return true;const ms=miSector();return !!ms&&sectorDeArea(areaDe(pid,today()))===ms}
 function personalSector(sec){const base=(S.M.personal?.items||[]).filter(p=>p.activo!==false&&SECTORES[sec].areas.includes(areaDe(p.id,today())));if(sec!=='armado')return base;const ids=new Set(base.map(p=>p.id));return [...base,...personalArmadoHoy().filter(p=>!ids.has(p.id))]}
 function estadoPersona(p){const A=activasVivas();const a=A.find(x=>x.yo===p.id);const h=S.horas?estadoHoras(p.id,today()):null;
+  {const ex=typeof EXP!=='undefined'?EXP.run(p.id).filter(t=>!EXP.vieja(t))[0]:null;if(!a&&ex)return {k:'trabajando',txt:'expedición: '+EXP.tl(ex).toLowerCase()}}
   if(a)return {k:a.tipo==='parada'?'parada':'trabajando',txt:a.tipo==='parada'?'en parada':'trabajando'+(a.maq?' en '+a.maq:'')};if(h?.aus)return {k:'ausente',txt:h.label};
   if(h?.k==='presente')return {k:'presente',txt:'fichó'+(h.entrada?' a las '+h.entrada:'')};if(h?.sinDatos)return {k:'sin',txt:'sin fichada cargada'};return {k:S.horas?'presente':'sin',txt:S.horas?'sin novedad de ausencia':'sin datos de horas'}}
 function cardPersona(p,extra){const e=estadoPersona(p);const d=derivVigente(p.id,today());const ini=(p.nombre.split(' ').map(x=>x[0]).join('')).slice(0,3);const can=puedeManejar(p.id);
@@ -4920,7 +4932,7 @@ function htmlSector(sec){const P=personalSector(sec);const ms=miSector();const p
        <p style="margin:8px 0">${PA[me]?esc(PA[me].motivoTxt||''):ts.map(t=>`<b>${esc(t.fam)}</b> <span class="pill">${esc(t.color)}</span> desde ${esc(t.ini)}`).join('<br>')||'<span class="note">Sin artículo en curso.</span>'}</p>
        <div class="mqs" style="grid-template-columns:1fr">${gente.map(p=>cardPersona(p)).join('')||'<p class="note">Sin gente asignada a esta mesa.</p>'}</div></section>`}).join('')}</div>
      ${htmlMantVivo('armado')}<section class="panel"><h2>Personal de armado sin mesa asignada</h2>${encab}<div class="mqs">${P.filter(p=>!mesaDe(p.id)).map(p=>cardPersona(p)).join('')||'<p class="note">Todos tienen mesa.</p>'}</div><p class="note">Tocá una persona para asignarla a una mesa o derivarla.</p></section>`}
-  return `<section class="panel"><h2>Personal de expedición hoy</h2>${encab}<div class="mqs">${P.map(p=>cardPersona(p)).join('')||'<p class="note">No hay personal asignado a Expedición. Se asigna en Maestro > Personal o derivando desde otro sector.</p>'}</div></section>`}
+  return EXP.vivoPanel()+`<section class="panel"><h2>Personal de expedición hoy</h2>${encab}<div class="mqs">${P.map(p=>cardPersona(p)).join('')||'<p class="note">No hay personal asignado a Expedición. Se asigna en Maestro > Personal o derivando desde otro sector.</p>'}</div></section>`}
 function bindSector(B,sec){bindActivas(B);bindPlanta(B);bindPersonasEn(B,sec);const g=B.querySelector('[data-grgo]');if(g){const go=()=>{V.planta.sec='grat';V.planta.update()};g.onclick=go;g.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}}}}
 
 /* ---------- qué se ve: el planificador puede ocultar datos (recuadros, gráficos, partes de la TV) ---------- */
@@ -5740,6 +5752,206 @@ const MT={tab:null,F:null,verTodos:false,sec:null,
   unmount(){}};
 V.mant=MT;
 
+/* ---------- EXPEDICIÓN: tareas del personal de expedición (desde 2026-12-01 a) ----------
+   Igual que el chofer de mantenimiento: una persona hace una sola tarea a la vez. Si empieza otra (ej. viene un cliente a retirar
+   mientras arma FC), la que estaba haciendo queda en pausa y enlazada; al terminar la nueva se le ofrece retomar la anterior.
+   Al terminar un Preparado de FC carga remitos, cajas, bultos y pallets. Colección expe (un doc por tarea):
+   {id,tipo,det,pid,ses:[{ini,fin,mot}],estado:'curso'|'terminado',pausaMot,pausaPor,pausados:[],cant:{remitos,cajas,bultos,pallets},obs,creado,creadoPor,cerrado,cerradoPor,upd} */
+const EXP_TIPOS={fc:['🧾','Preparado de FC'],rec:['📥','Recepción de mercadería'],cyd:['🚛','Carga y descarga'],ent:['🤝','Entrega de pedidos'],log:['📦','Preparado para logística'],dev:['↩️','Devoluciones'],oyl:['🧹','Orden y limpieza'],otro:['✳️','Otros']};
+const EXP_DET={fc:'Cliente / pedido (opcional)',rec:'Proveedor (opcional)',cyd:'Qué se carga o descarga (opcional)',ent:'Cliente (opcional)',log:'Transporte / destino (opcional)',dev:'Cliente (opcional)',oyl:'Dónde (opcional)',otro:'¿Qué vas a hacer?'};
+const EXP_CANT=[['remitos','Remitos'],['cajas','Cajas'],['bultos','Bultos'],['pallets','Pallets']];
+/* tareas que en Horas por persona cuentan como no productivas (el resto, como producción) */
+const EXP_NOPROD=['oyl'];
+const EXP={tab:null,F:null,quien:null,_iv:null,
+  todos(){return (S.expe||[]).filter(t=>!t.borrado)},
+  nowL(){return MT.nowL()},
+  hm(m){return MT.hm(m)},
+  esOp(){return !!(S.perfil&&S.perfil.operario)},
+  yo(){const p=S.perfil;if(p&&p.operario)return p.op;return this.quien||null},
+  puedeEd(){return !this.esOp()&&(S.canPlan||(S.puedeEditar&&(!S.areaFija||S.areaFija==='expedicion')))},
+  puedeCargarOtros(){return !this.esOp()&&(S.canPlan||((S.puedeCargar||S.puedeEditar)&&(!S.areaFija||S.areaFija==='expedicion')))},
+  personal(){const L=personalSector('expedicion');const ids=new Set(L.map(p=>p.id));for(const t of this.todos())if(t.estado!=='terminado'&&!ids.has(t.pid)){const p=persObj(t.pid);if(p){L.push(p);ids.add(p.id)}}return L.sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'))},
+  pnom(id){return persObj(id)?.nombre||id||''},
+  ic(t){return (EXP_TIPOS[t.tipo]||['✳️'])[0]},
+  tl(t){return (EXP_TIPOS[t.tipo]||['',t.tipo||'Tarea'])[1]},
+  lbl(t){return this.tl(t)+(t.det?' · '+t.det:'')},
+  corriendo(t){const s=(t.ses||[]).slice(-1)[0];return !!(s&&s.ini&&!s.fin)},
+  fecha(t){return String(t.ses?.[0]?.ini||t.creado||'').slice(0,10)},
+  ini(t){return String(t.ses?.[0]?.ini||'')},
+  fin(t){const s=(t.ses||[]).slice(-1)[0];return s&&s.fin?String(s.fin):''},
+  /* fin de una sesión abierta: ahora si es de hoy; si quedó abierta de otro día, se corta a las 14:00 de ese día */
+  sesFin(s){if(s.fin)return new Date(s.fin);const f=String(s.ini).slice(0,10);if(f===today())return new Date();const c=new Date(f+'T14:00');const a=new Date(s.ini);return c>a?c:a},
+  sesMin(s){if(!s||!s.ini)return 0;const d=(this.sesFin(s)-new Date(s.ini))/60000;return d>0?d:0},
+  min(t){return (t.ses||[]).reduce((a,s)=>a+this.sesMin(s),0)},
+  minPer(t,d0,d1){return (t.ses||[]).filter(s=>s.ini&&String(s.ini).slice(0,10)>=d0&&String(s.ini).slice(0,10)<=d1).reduce((a,s)=>a+this.sesMin(s),0)},
+  vieja(t){const s=(t.ses||[]).slice(-1)[0];return !!(s&&s.ini&&!s.fin&&String(s.ini).slice(0,10)<today())},
+  run(pid){return this.todos().filter(t=>t.pid===pid&&t.estado!=='terminado'&&this.corriendo(t))},
+  pausadas(pid){return this.todos().filter(t=>t.pid===pid&&t.estado!=='terminado'&&!this.corriendo(t)).sort((a,b)=>String(b.upd||'').localeCompare(String(a.upd||'')))},
+  cantTxt(t){const c=t.cant||{};return EXP_CANT.filter(([k])=>+c[k]).map(([k,n])=>nf(+c[k])+' '+n.toLowerCase()).join(' · ')},
+  async guardar(t,msg){try{await S.db.collection('expe').doc(t.id).set(t);if(msg)toast(msg);return true}catch(e){toast('No se pudo guardar. Revisá la conexión.');return false}},
+  clon(t){return JSON.parse(JSON.stringify(t))},
+  /* ---- acciones ---- */
+  async pausarIds(ids,porId,mot){const now=this.nowL();for(const id of ids){const t0=this.todos().find(x=>x.id===id);if(!t0)continue;const t=this.clon(t0);const s0=(t.ses||[]).slice(-1)[0];if(s0&&!s0.fin){s0.fin=now;s0.mot=mot}t.pausaMot=mot;if(porId)t.pausaPor=porId;else delete t.pausaPor;t.upd=new Date().toISOString();await this.guardar(t)}},
+  async empezar(pid,tipo,det){const now=this.nowL();const id='ex-'+newId();const R=this.run(pid);
+    if(R.length)await this.pausarIds(R.map(x=>x.id),id,'Pasó a '+(EXP_TIPOS[tipo]?.[1]||'otra tarea'));
+    const t={id,tipo,det:det||'',pid,ses:[{ini:now,fin:null}],estado:'curso',pausados:R.map(x=>x.id),creado:new Date().toISOString(),creadoPor:S.perfil?.nombre||null,upd:new Date().toISOString()};
+    return this.guardar(t,R.length?'Empezaste '+this.tl(t)+'. Quedó en pausa: '+R.map(x=>this.tl(x)).join(', '):'Empezaste '+this.tl(t))},
+  async retomar(id){const t0=this.todos().find(x=>x.id===id);if(!t0)return;const otros=this.run(t0.pid).filter(x=>x.id!==id);
+    if(otros.length)await this.pausarIds(otros.map(x=>x.id),id,'Pasó a '+this.tl(t0));
+    const t=this.clon(this.todos().find(x=>x.id===id));t.ses=t.ses||[];t.ses.push({ini:this.nowL(),fin:null});if(otros.length)t.pausados=[...new Set([...(t.pausados||[]),...otros.map(x=>x.id)])];delete t.pausaMot;delete t.pausaPor;t.upd=new Date().toISOString();
+    await this.guardar(t,'Retomaste '+this.tl(t)+(otros.length?'. Quedó en pausa: '+otros.map(x=>this.tl(x)).join(', '):''))},
+  modal(html,w){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="dlg" style="width:min(${w||520}px,100%)">${html}</div>`;document.body.appendChild(m);m.onclick=e=>{if(e.target===m||e.target.hasAttribute('data-x'))m.remove()};return m},
+  modalEmpezar(pid,tipo){const R=this.run(pid);const otro=tipo==='otro';
+    const m=this.modal(`<div class="pzh" style="align-items:center"><h2 style="margin:0">${EXP_TIPOS[tipo][0]} ${esc(EXP_TIPOS[tipo][1])}</h2><button class="btn link" data-x>Cerrar</button></div>
+     ${this.esOp()?'':`<p class="note" style="margin-top:0">Para <b>${esc(this.pnom(pid))}</b></p>`}
+     <label class="f">${esc(EXP_DET[tipo]||'Detalle (opcional)')}<input id="xeD" class="opin" autocomplete="off" placeholder="${otro?'ej. inventario, ayudar en armado':''}"></label>
+     ${R.length?`<p class="banner" style="margin:10px 0 0">Queda en pausa <b>${esc(R.map(x=>this.lbl(x)).join(', '))}</b>. Cuando termines, con un toque la retomás.</p>`:''}
+     <div class="err" id="xeE"></div><button class="opbig" id="xeGo">Empezar ahora</button>`);
+    setTimeout(()=>{if(otro)m.querySelector('#xeD')?.focus()},50);
+    const go=async()=>{const d=m.querySelector('#xeD').value.trim();if(otro&&!d){m.querySelector('#xeE').textContent='Escribí qué vas a hacer.';return}if(busy('#xeGo'))return;const ok=await this.empezar(pid,tipo,d);done('#xeGo');if(ok)m.remove()};
+    m.querySelector('#xeGo').onclick=go;m.querySelector('#xeD').onkeydown=e=>{if(e.key==='Enter')go()}},
+  modalPausa(t){const MOT=[['Refrigerio',''],['Fin del turno (sigo mañana)',''],['Me llamaron de otro sector',''],['otro','Otro motivo']];
+    const m=this.modal(`<div class="pzh" style="align-items:center"><h2 style="margin:0">Pausar: ${esc(this.lbl(t))}</h2><button class="btn link" data-x>Cerrar</button></div>
+     <p class="note" style="margin-top:0">Si vas a hacer otra tarea de expedición, no hace falta pausar: tocá la otra tarea y esta queda en pausa sola.</p>
+     ${MOT.map(([k,l])=>`<button class="opbig sec" style="margin-top:8px" data-xpm="${esc(k)}">${esc(l||k)}</button>`).join('')}
+     <label class="f hide" id="xpXw" style="margin-top:8px">¿Por qué?<input id="xpX" class="opin"></label><button class="opbig hide" id="xpGo">Pausar</button>`,480);
+    const fin=async mot=>{await this.pausarIds([t.id],null,mot);toast('En pausa: '+mot);m.remove()};
+    m.querySelectorAll('[data-xpm]').forEach(b=>b.onclick=()=>{const k=b.dataset.xpm;if(k==='otro'){m.querySelector('#xpXw').classList.remove('hide');m.querySelector('#xpGo').classList.remove('hide');m.querySelector('#xpX').focus();return}fin(k)});
+    m.querySelector('#xpGo').onclick=()=>fin(m.querySelector('#xpX').value.trim()||'Otro motivo')},
+  /* terminar: hora real de fin (si quedó abierta de otro día, la pide) y, en Preparado de FC, remitos, cajas, bultos y pallets */
+  modalTerminar(t){const fc=t.tipo==='fc';const run=this.corriendo(t);const s0=(t.ses||[]).slice(-1)[0];const vieja=this.vieja(t);
+    const defFin=vieja?String(s0.ini).slice(0,10)+'T14:00':this.nowL();const c=t.cant||{};
+    const m=this.modal(`<div class="pzh" style="align-items:center"><h2 style="margin:0">Terminé: ${esc(this.lbl(t))}</h2><button class="btn link" data-x>Cerrar</button></div>
+     ${vieja?`<p class="banner bad" style="margin-top:0">Esta tarea quedó abierta desde el <b>${fmtD(String(s0.ini).slice(0,10))} ${esc(String(s0.ini).slice(11,16))}</b>. Poné la hora real en que terminaste.</p>`:''}
+     ${run?`<label class="f">¿A qué hora terminaste?<input id="xtF" class="opin" type="${vieja?'datetime-local':'time'}" value="${esc(vieja?defFin:defFin.slice(11,16))}"></label>`:''}
+     ${fc?`<h3 style="margin:12px 0 4px">¿Cuánto preparaste?</h3><div class="opgrid">${EXP_CANT.map(([k,n])=>`<label class="f">${n}<input class="opin" type="number" min="0" step="1" inputmode="numeric" data-xc="${k}" value="${c[k]!=null?esc(c[k]):''}"></label>`).join('')}</div>`:''}
+     <label class="f" style="margin-top:8px">Observaciones (opcional)<input id="xtO" class="opin" value="${esc(t.obs||'')}"></label>
+     <div class="err" id="xtE"></div><button class="opbig" id="xtGo">Terminar</button>`);
+    let avisado=false;
+    m.querySelector('#xtGo').onclick=async()=>{const E=m.querySelector('#xtE');E.textContent='';const x=this.clon(this.todos().find(z=>z.id===t.id)||t);const s=(x.ses||[]).slice(-1)[0];
+      if(run&&s&&!s.fin){let v=m.querySelector('#xtF').value;if(!v){E.textContent='Poné la hora de fin.';return}if(!vieja)v=String(s.ini).slice(0,10)+'T'+v;if(v<String(s.ini).slice(0,16)){E.textContent='La hora de fin es anterior al inicio ('+String(s.ini).slice(11,16)+').';return}if(new Date(v)>new Date(Date.now()+5*60000)){E.textContent='La hora de fin no puede ser futura.';return}s.fin=v}
+      if(fc){const cant={};let alg=false;for(const [k] of EXP_CANT){const r=m.querySelector(`[data-xc="${k}"]`).value;if(r===''){continue}const n=Math.round(+r);if(!(n>=0)){E.textContent='Revisá las cantidades.';return}cant[k]=n;if(n>0)alg=true}
+        if(!alg&&!avisado){avisado=true;E.textContent='No cargaste remitos, cajas, bultos ni pallets. Si es así, tocá Terminar de nuevo.';return}x.cant=cant}
+      const o=m.querySelector('#xtO').value.trim();if(o)x.obs=o;else delete x.obs;
+      x.estado='terminado';x.cerrado=new Date().toISOString();x.cerradoPor=S.perfil?.nombre||null;delete x.pausaMot;delete x.pausaPor;x.upd=x.cerrado;
+      if(busy('#xtGo'))return;const ok=await this.guardar(x,'Terminaste '+this.tl(x)+(fc&&this.cantTxt(x)?': '+this.cantTxt(x):''));done('#xtGo');if(!ok)return;m.remove();this.ofrecerRetomar(x)}},
+  ofrecerRetomar(t){const P=[...new Set([...(t.pausados||[]),...this.todos().filter(x=>x.pausaPor===t.id).map(x=>x.id)])].map(id=>this.todos().find(x=>x.id===id)).filter(x=>x&&x.estado!=='terminado'&&!this.corriendo(x));if(!P.length||this.run(t.pid).some(z=>z.id!==t.id))return;
+    const m=this.modal(`<div class="pzh" style="align-items:center"><h2 style="margin:0">¿Volvés a lo que dejaste?</h2><button class="btn link" data-x>Ahora no</button></div>
+     <p class="note">Lo dejaste en pausa para hacer ${esc(this.tl(t))}.</p>${P.map((x,i)=>`<button class="opbig ${i?'sec':''}" style="margin-top:8px" data-xrt="${esc(x.id)}">${this.ic(x)} Retomar ${esc(this.lbl(x))}</button>`).join('')}`);
+    m.querySelectorAll('[data-xrt]').forEach(b=>b.onclick=async()=>{m.remove();await this.retomar(b.dataset.xrt)})},
+  /* ---- vista ---- */
+  mount(sel){const op=this.esOp();if(op)this.tab='op';else if(!this.tab||(this.tab==='op'&&!this.puedeCargarOtros()))this.tab='vivo';
+    if(sel&&!op&&['vivo','reg','res','op'].includes(sel))this.tab=sel;
+    this.F=this.F||{d0:addDays(today(),-6),d1:today(),pid:'',tipo:'',est:''};
+    const tabs=[['vivo','En vivo'],['reg','Registros'],['res','Resumen'],...(this.puedeCargarOtros()?[['op','Cargar por una persona']]:[])];
+    $('#main').innerHTML=header('Expedición',op?'Tocá la tarea que empezás. Si cambiás de tarea, la anterior queda en pausa y después la retomás con un toque.':'Tareas del personal de expedición: qué está haciendo cada uno, cuánto tiempo lleva cada tarea y lo preparado en cada FC (remitos, cajas, bultos y pallets).')+
+     (op?'':`<div class="tabs" id="xT">${tabs.map(([k,n])=>`<button data-xt="${k}" class="${this.tab===k?'on':''}">${n}</button>`).join('')}</div>`)+'<div id="xB"></div>';
+    $('#main').querySelectorAll('[data-xt]').forEach(b=>b.onclick=()=>{this.tab=b.dataset.xt;this.mount()});
+    clearInterval(this._iv);this._iv=setInterval(()=>{if(S.view==='expedicion'&&!document.querySelector('.modal'))this.update()},60000);this.update()},
+  unmount(){clearInterval(this._iv);this._iv=null},
+  update(){const B=$('#xB');if(!B)return;if(B.contains(document.activeElement)&&document.activeElement.matches('input,textarea,select'))return;
+    try{B.innerHTML=this['v_'+this.tab]();this['b_'+this.tab]?.(B)}catch(e){console.error(e);B.innerHTML='<p class="err">Error al mostrar: '+esc(e.message)+'</p>'}},
+  /* pantalla de la persona (celular o PC del sector) */
+  v_op(){const op=this.esOp();const P=this.personal();if(!op&&(!this.quien||!persObj(this.quien)))this.quien=P[0]?.id||null;const pid=this.yo();
+    const sel=op?'':`<section class="panel" style="max-width:560px"><label class="f" style="margin:0">Persona<select id="xQ" class="opin">${P.map(p=>`<option value="${esc(p.id)}" ${p.id===pid?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label><p class="note" style="margin:6px 0 0">Lo que cargues acá queda a nombre de esa persona${S.perfil?.nombre?' (cargado por '+esc(S.perfil.nombre)+')':''}.</p></section>`;
+    if(!pid)return sel+'<p class="note">No hay personal asignado a Expedición. Se asigna en Maestro &gt; Personal (sector Expedición) o derivando desde otro sector.</p>';
+    const R=this.run(pid);const PA=this.pausadas(pid);const hoy=this.todos().filter(t=>t.pid===pid&&(t.ses||[]).some(s=>String(s.ini).slice(0,10)===today())).sort((a,b)=>this.ini(b).localeCompare(this.ini(a)));
+    const runCard=t=>{const s=(t.ses||[]).slice(-1)[0];return `<div class="opcard run"><div class="ophead"><b>Estás en</b><span class="pill ${this.vieja(t)?'bad':'ok'}">${this.vieja(t)?'abierta desde el '+fmtD(String(s.ini).slice(0,10)):'desde las '+esc(String(s.ini).slice(11,16))}</span></div>
+      <div style="font-size:20px;font-weight:800">${this.ic(t)} ${esc(this.tl(t))}</div>${t.det?`<div>${esc(t.det)}</div>`:''}<div class="note">${this.hm(this.min(t))} h${(t.pausados||[]).filter(id=>this.pausadas(pid).some(x=>x.id===id)).length?' · dejaste en pausa: '+esc((t.pausados||[]).map(id=>this.pausadas(pid).find(x=>x.id===id)).filter(Boolean).map(x=>this.tl(x)).join(', ')):''}</div>
+      <div class="opgrid" style="margin-top:10px"><button class="opbig sec" data-xpa="${esc(t.id)}">Pausa</button><button class="opbig" style="margin-top:0" data-xte="${esc(t.id)}">Terminé</button></div></div>`};
+    const paCard=t=>`<div class="opcard ${this.vieja(t)?'warn':''}"><div class="ophead"><b>${this.ic(t)} ${esc(this.tl(t))}</b><span class="pill">en pausa${t.pausaMot?': '+esc(t.pausaMot):''}</span></div>${t.det?`<div>${esc(t.det)}</div>`:''}<div class="note">${this.hm(this.min(t))} h hasta ahora · empezó ${fmtD(this.fecha(t))} ${esc(this.ini(t).slice(11,16))}</div>
+      <div class="opgrid" style="margin-top:10px"><button class="opbig" style="margin-top:0" data-xre="${esc(t.id)}">Retomar</button><button class="opbig sec" style="margin-top:0" data-xte="${esc(t.id)}">Terminar</button></div></div>`;
+    return `${sel}<div class="op1" style="max-width:560px">${op?`<p style="margin:0 0 8px"><b>${esc(this.pnom(pid))}</b></p>`:''}
+      ${R.length?R.map(runCard).join(''):'<div class="opcard"><b>No estás en ninguna tarea.</b> <span class="note">Tocá abajo la que empezás.</span></div>'}
+      <h2 style="margin-top:14px">${R.length?'Cambiar a otra tarea':'¿Qué empezás?'}</h2>${R.length?'<p class="note" style="margin-top:-6px">La que estás haciendo queda en pausa y después la retomás.</p>':''}
+      <div class="opgrid">${Object.entries(EXP_TIPOS).map(([k,[i,n]])=>`<button class="opbig ${R.some(t=>t.tipo===k)?'':'sec'}" style="margin-top:0;min-height:64px" data-xnew="${k}">${i} ${esc(n)}</button>`).join('')}</div>
+      ${PA.length?`<h2 style="margin-top:16px">En pausa para retomar (${PA.length})</h2>${PA.map(paCard).join('')}`:''}
+      <h2 style="margin-top:16px">Hoy (${hoy.length})</h2>${hoy.length?`<div class="tw"><table><tr><th>Tarea</th><th>Horario</th><th class="n">Horas</th><th>Cantidades</th></tr>${hoy.map(t=>`<tr><td>${this.ic(t)} ${esc(this.lbl(t))}${t.estado==='terminado'?'':this.corriendo(t)?' <span class="pill ok">en curso</span>':' <span class="pill">en pausa</span>'}</td><td>${esc(this.ini(t).slice(11,16))}–${t.estado==='terminado'?esc(this.fin(t).slice(11,16)):''}</td><td class="n">${this.hm(this.minPer(t,today(),today()))}</td><td class="note">${esc(this.cantTxt(t))}</td></tr>`).join('')}</table></div>`:'<p class="note">Todavía nada hoy.</p>'}</div>`},
+  b_op(B){const g=id=>this.todos().find(t=>t.id===id);const q=$('#xQ');if(q)q.onchange=()=>{this.quien=q.value;q.blur();this.update()};
+    B.querySelectorAll('[data-xnew]').forEach(b=>b.onclick=()=>this.modalEmpezar(this.yo(),b.dataset.xnew));
+    B.querySelectorAll('[data-xpa]').forEach(b=>b.onclick=()=>this.modalPausa(g(b.dataset.xpa)));
+    B.querySelectorAll('[data-xte]').forEach(b=>b.onclick=()=>this.modalTerminar(g(b.dataset.xte)));
+    B.querySelectorAll('[data-xre]').forEach(b=>b.onclick=()=>this.retomar(b.dataset.xre))},
+  /* totales de un período (por persona, por tipo, por día) */
+  calc(d0,d1,f){f=f||{};const L=this.todos().filter(t=>(!f.pid||t.pid===f.pid)&&(!f.tipo||t.tipo===f.tipo));const T={min:0,fc:0,remitos:0,cajas:0,bultos:0,pallets:0,fcMin:0};const porT={},porP={},porD={};
+    for(const t of L){for(const s of t.ses||[]){const d=String(s.ini||'').slice(0,10);if(!d||d<d0||d>d1)continue;const mm=this.sesMin(s);T.min+=mm;
+        const a=porT[t.tipo]=porT[t.tipo]||{min:0,n:new Set()};a.min+=mm;a.n.add(t.id);
+        const p=porP[t.pid]=porP[t.pid]||{min:0,t:{},fc:0,fcMin:0,remitos:0,cajas:0,bultos:0,pallets:0};p.min+=mm;p.t[t.tipo]=(p.t[t.tipo]||0)+mm;
+        const dd=porD[d]=porD[d]||{min:0,fc:0,remitos:0,cajas:0,bultos:0,pallets:0};dd.min+=mm}
+      if(t.tipo==='fc'&&t.estado==='terminado'){const d=String(t.cerrado?this.fin(t)||t.cerrado:'').slice(0,10);if(d<d0||d>d1)continue;const c=t.cant||{};const fm=this.min(t);
+        const p=porP[t.pid]=porP[t.pid]||{min:0,t:{},fc:0,fcMin:0,remitos:0,cajas:0,bultos:0,pallets:0};const dd=porD[d]=porD[d]||{min:0,fc:0,remitos:0,cajas:0,bultos:0,pallets:0};
+        for(const o of [T,p,dd]){o.fc++;for(const [k] of EXP_CANT)o[k]+=(+c[k]||0)}T.fcMin+=fm;p.fcMin+=fm}}
+    return {L,T,porT,porP,porD}},
+  /* en vivo (supervisión) */
+  v_vivo(){const P=this.personal();const C=this.calc(today(),today());const ahora=P.filter(p=>this.run(p.id).length).length;
+    const kp=`<div class="kpis"><div class="kpi"><b>${ahora} de ${P.length}</b><span>Con una tarea en curso</span></div><div class="kpi"><b>${nf(C.T.min/60,1)}</b><span>Horas registradas hoy</span></div><div class="kpi"><b>${nf(C.T.fc)}</b><span>FC terminadas hoy</span></div><div class="kpi"><b>${nf(C.T.remitos)}</b><span>Remitos hoy</span></div><div class="kpi"><b>${nf(C.T.cajas)}</b><span>Cajas</span></div><div class="kpi"><b>${nf(C.T.bultos)}</b><span>Bultos</span></div><div class="kpi"><b>${nf(C.T.pallets)}</b><span>Pallets</span></div></div>`;
+    const cards=P.map(p=>{const R=this.run(p.id);const PA=this.pausadas(p.id);const e=S.horas?estadoHoras(p.id,today()):null;const t=R[0];
+      return `<div class="opcard ${t?'run':e?.aus?'warn':''}" ${this.puedeCargarOtros()?`data-xper="${esc(p.id)}" style="cursor:pointer" title="Tocá para cargar por esta persona"`:''}><div class="ophead"><b>${esc(p.nombre)}</b>${t?`<span class="pill ${this.vieja(t)?'bad':'ok'}">${this.vieja(t)?'abierta desde '+fmtD(this.fecha(t)):'desde '+esc(String(t.ses.slice(-1)[0].ini).slice(11,16))}</span>`:e?.aus?`<span class="pill bad">${esc(e.label||'ausente')}</span>`:'<span class="pill">sin tarea</span>'}</div>
+        ${t?`<div style="font-size:17px;font-weight:700">${this.ic(t)} ${esc(this.lbl(t))}</div><div class="note">${this.hm(this.min(t))} h</div>`:''}${PA.length?`<div class="note" style="margin-top:4px">En pausa: ${esc(PA.map(x=>this.tl(x)+(x.pausaMot?' ('+x.pausaMot+')':'')).join(', '))}</div>`:''}
+        ${C.porP[p.id]?`<div class="note" style="margin-top:4px">Hoy: ${nf(C.porP[p.id].min/60,1)} h${C.porP[p.id].fc?` · ${C.porP[p.id].fc} FC, ${nf(C.porP[p.id].remitos)} remitos`:''}</div>`:''}</div>`}).join('');
+    const tt=Object.entries(C.porT).sort((a,b)=>b[1].min-a[1].min);
+    return kp+`${this.avisoIngreso()}<div class="grid2"><section class="panel"><h2>Personal de expedición ahora</h2>${cards||'<p class="note">No hay personal asignado a Expedición. Se asigna en Maestro &gt; Personal (sector Expedición) o derivando desde otro sector.</p>'}</section>
+      <section class="panel"><h2>Hoy por tarea</h2>${tt.length?`<div class="tw"><table><tr><th>Tarea</th><th class="n">Horas</th><th class="n">%</th><th class="n">Veces</th></tr>${tt.map(([k,v])=>`<tr><td>${EXP_TIPOS[k]?.[0]||''} ${esc(EXP_TIPOS[k]?.[1]||k)}</td><td class="n">${this.hm(v.min)}</td><td class="n">${nf(C.T.min?v.min/C.T.min*100:0)}%</td><td class="n">${v.n.size}</td></tr>`).join('')}</table></div>`:'<p class="note">Todavía no hay tareas hoy.</p>'}</section></div>`},
+  b_vivo(B){const c=$('#xCpl');if(c)c.onclick=()=>{try{navigator.clipboard.writeText(appURL()+'#expedicion');toast('Link copiado')}catch(e){}};B.querySelectorAll('[data-xper]').forEach(b=>b.onclick=()=>{this.quien=b.dataset.xper;this.tab='op';this.mount()})},
+  avisoIngreso(){const P=this.personal();const sin=P.filter(p=>!p.pinq);return `<div class="banner" style="margin-bottom:10px">Cada persona entra desde <b>Mi Spotsline</b> (Producción) o desde la PC o el celular del sector con su nombre y su <b>clave de operario</b>: <code>${esc(appURL()+'#expedicion')}</code> <button class="btn link" id="xCpl">copiar</button>${sin.length?`<br><b>Sin clave de operario:</b> ${esc(sin.map(p=>p.nombre).join(', '))} (se asigna en <a href="#maestro">Maestro &gt; Personal</a>).`:''}</div>`},
+  /* registros */
+  filtrados(){const F=this.F;return this.todos().filter(t=>(!F.pid||t.pid===F.pid)&&(!F.tipo||t.tipo===F.tipo)&&(F.est==='abiertas'?t.estado!=='terminado':F.est==='terminadas'?t.estado==='terminado':true)&&((t.ses||[]).some(s=>{const d=String(s.ini||'').slice(0,10);return d>=F.d0&&d<=F.d1})||(F.est!=='terminadas'&&t.estado!=='terminado'))).sort((a,b)=>this.ini(b).localeCompare(this.ini(a)))},
+  filtrosHtml(conEst){const F=this.F;const P=this.personal();return `<section class="panel filt"><div class="row"><label class="f" style="flex:0 1 150px">Desde<input type="date" data-xf="d0" value="${F.d0}"></label><label class="f" style="flex:0 1 150px">Hasta<input type="date" data-xf="d1" value="${F.d1}"></label>
+     <label class="f">Persona<select data-xf="pid"><option value="">Todas</option>${P.map(p=>`<option value="${esc(p.id)}" ${F.pid===p.id?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label>
+     <label class="f">Tarea<select data-xf="tipo"><option value="">Todas</option>${Object.entries(EXP_TIPOS).map(([k,[,n]])=>`<option value="${k}" ${F.tipo===k?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
+     ${conEst?`<label class="f">Estado<select data-xf="est"><option value="">Todas</option><option value="abiertas" ${F.est==='abiertas'?'selected':''}>Abiertas (en curso o en pausa)</option><option value="terminadas" ${F.est==='terminadas'?'selected':''}>Terminadas</option></select></label>`:''}</div></section>`},
+  bindF(B){B.querySelectorAll('[data-xf]').forEach(el=>el.addEventListener('change',()=>{let v=el.value;if((el.dataset.xf==='d0'||el.dataset.xf==='d1')&&!/^(20\d\d|2100)-\d\d-\d\d$/.test(v))return;this.F[el.dataset.xf]=v;el.blur();this.update()}))},
+  v_reg(){const L=this.filtrados();const mins=L.reduce((a,t)=>a+this.minPer(t,this.F.d0,this.F.d1),0);
+    return this.filtrosHtml(true)+`<section class="panel"><div class="row" style="justify-content:space-between;align-items:center"><span class="note">${nf(L.length)} tareas · ${nf(mins/60,1)} h en el período. ${this.puedeEd()?'Tocá una para corregirla, terminarla o borrarla.':'Tocá una para ver el detalle.'}</span><button class="btn sec" id="xX">Descargar Excel</button></div>
+     ${L.length?`<div class="tw"><table><tr><th>Fecha</th><th>Persona</th><th>Tarea</th><th>Detalle</th><th>Inicio</th><th>Fin</th><th class="n">Horas</th>${EXP_CANT.map(([,n])=>`<th class="n">${n}</th>`).join('')}<th>Estado</th></tr>${L.slice(0,800).map(t=>{const c=t.cant||{};return `<tr data-xde="${esc(t.id)}" style="cursor:pointer"><td>${fmtD(this.fecha(t))}</td><td>${esc(this.pnom(t.pid))}</td><td>${this.ic(t)} ${esc(this.tl(t))}</td><td class="note">${esc(t.det||'')}${t.obs?(t.det?' · ':'')+esc(t.obs):''}</td><td>${esc(this.ini(t).slice(11,16))}</td><td>${esc(this.fin(t).slice(11,16))}${this.fin(t)&&this.fin(t).slice(0,10)!==this.fecha(t)?' <span class="note">('+fmtD(this.fin(t).slice(0,10))+')</span>':''}</td><td class="n">${this.hm(this.min(t))}${(t.ses||[]).length>1?` <span class="note" title="Tuvo pausas: se cuenta solo el tiempo trabajado">(${t.ses.length} tramos)</span>`:''}</td>${EXP_CANT.map(([k])=>`<td class="n">${c[k]!=null&&t.tipo==='fc'?nf(+c[k]):''}</td>`).join('')}<td>${t.estado==='terminado'?'<span class="pill ok">terminada</span>':this.corriendo(t)?`<span class="pill ${this.vieja(t)?'bad':'live'}">${this.vieja(t)?'quedó abierta':'en curso'}</span>`:`<span class="pill">en pausa${t.pausaMot?': '+esc(t.pausaMot):''}</span>`}</td></tr>`}).join('')}</table></div>`:'<p class="note">No hay tareas con estos filtros.</p>'}</section>`},
+  b_reg(B){this.bindF(B);B.querySelectorAll('[data-xde]').forEach(b=>b.onclick=()=>this.detalle(this.todos().find(t=>t.id===b.dataset.xde)));$('#xX').onclick=()=>this.excel()},
+  detalle(t){if(!t)return;const ed=this.puedeEd();const c=t.cant||{};
+    const m=this.modal(`<div class="pzh" style="align-items:center"><h2 style="margin:0">${this.ic(t)} ${esc(this.tl(t))} · ${esc(this.pnom(t.pid))}</h2><button class="btn link" data-x>Cerrar</button></div>
+     ${ed?`<div class="row"><label class="f">Tarea<select id="xdT">${Object.entries(EXP_TIPOS).map(([k,[,n]])=>`<option value="${k}" ${t.tipo===k?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label class="f" style="flex:2 1 200px">Detalle<input id="xdD" value="${esc(t.det||'')}"></label></div>
+      <h3 style="margin:12px 0 4px">Tramos trabajados</h3><p class="note" style="margin-top:0">Cada vez que se pausó o se cambió de tarea empieza un tramo nuevo. Se cuenta solo el tiempo de los tramos.</p>
+      <div class="tw"><table><tr><th>Inicio</th><th>Fin</th><th class="n">Horas</th><th>Por qué terminó el tramo</th><th></th></tr>${(t.ses||[]).map((s,i)=>`<tr><td><input type="datetime-local" data-xsi="${i}" value="${esc(String(s.ini||'').slice(0,16))}"></td><td><input type="datetime-local" data-xsf="${i}" value="${esc(String(s.fin||'').slice(0,16))}"></td><td class="n">${this.hm(this.sesMin(s))}</td><td class="note">${esc(s.mot||'')}</td><td>${(t.ses||[]).length>1?`<button class="btn link" data-xsd="${i}">quitar</button>`:''}</td></tr>`).join('')}</table></div>
+      ${t.tipo==='fc'||true?`<div class="row ${t.tipo==='fc'?'':'hide'}" id="xdCw" style="margin-top:8px">${EXP_CANT.map(([k,n])=>`<label class="f" style="flex:0 1 110px">${n}<input type="number" min="0" step="1" data-xdc="${k}" value="${c[k]!=null?esc(c[k]):''}"></label>`).join('')}</div>`:''}
+      <label class="f" style="margin-top:8px">Observaciones<input id="xdO" value="${esc(t.obs||'')}"></label>
+      <p class="note">${t.estado==='terminado'?'Terminada'+(t.cerradoPor?' por '+esc(t.cerradoPor):'')+'.':'Abierta.'} Creada${t.creadoPor?' por '+esc(t.creadoPor):''} el ${fmtD(String(t.creado||'').slice(0,10))}.</p>
+      <div class="err" id="xdE"></div><div class="row" style="gap:8px;justify-content:space-between"><button class="btn sec" id="xdB" style="color:var(--bad)">Borrar</button><span class="row" style="gap:8px">${t.estado!=='terminado'?'<button class="btn sec" id="xdF">Terminar…</button>':''}<button class="btn" id="xdG">Guardar</button></span></div>`
+     :`<p>${esc(t.det||'')}</p><p class="note">${fmtD(this.fecha(t))} ${esc(this.ini(t).slice(11,16))}–${esc(this.fin(t).slice(11,16))} · ${this.hm(this.min(t))} h · ${t.estado==='terminado'?'terminada':'abierta'}</p>${this.cantTxt(t)?`<p><b>${esc(this.cantTxt(t))}</b></p>`:''}${t.obs?`<p class="note">${esc(t.obs)}</p>`:''}`}`,720);
+    if(!ed)return;
+    const tSel=m.querySelector('#xdT');tSel.onchange=()=>m.querySelector('#xdCw').classList.toggle('hide',tSel.value!=='fc');
+    m.querySelectorAll('[data-xsd]').forEach(b=>b.onclick=async()=>{const x=this.clon(t);x.ses.splice(+b.dataset.xsd,1);x.upd=new Date().toISOString();if(await this.guardar(x,'Tramo quitado')){m.remove();this.detalle(this.todos().find(z=>z.id===t.id)||x)}});
+    m.querySelector('#xdF')?.addEventListener('click',()=>{m.remove();this.modalTerminar(t)});
+    m.querySelector('#xdB').onclick=async()=>{if(!confirm('¿Borrar esta tarea?'))return;try{await S.db.collection('expe').doc(t.id).delete();m.remove();toast('Borrada')}catch(e){toast('No se pudo borrar')}};
+    m.querySelector('#xdG').onclick=async()=>{const E=m.querySelector('#xdE');const x=this.clon(t);x.tipo=tSel.value;x.det=m.querySelector('#xdD').value.trim();
+      for(let i=0;i<(x.ses||[]).length;i++){const a=m.querySelector(`[data-xsi="${i}"]`).value,b=m.querySelector(`[data-xsf="${i}"]`).value;if(!a){E.textContent='Falta el inicio del tramo '+(i+1)+'.';return}if(b&&b<a){E.textContent='En el tramo '+(i+1)+' el fin es anterior al inicio.';return}
+        if(!b&&(i<x.ses.length-1||x.estado==='terminado')){E.textContent='Falta el fin del tramo '+(i+1)+'.';return}x.ses[i].ini=a;x.ses[i].fin=b||null}
+      if(x.tipo==='fc'){const cant={};for(const [k] of EXP_CANT){const r=m.querySelector(`[data-xdc="${k}"]`).value;if(r!=='')cant[k]=Math.max(0,Math.round(+r)||0)}x.cant=cant}
+      const o=m.querySelector('#xdO').value.trim();if(o)x.obs=o;else delete x.obs;x.editado=new Date().toISOString();x.editadoPor=S.perfil?.nombre||null;x.upd=x.editado;
+      if(await this.guardar(x,'Guardado'))m.remove()}},
+  /* resumen del período */
+  v_res(){const F=this.F;const C=this.calc(F.d0,F.d1,{pid:F.pid,tipo:F.tipo});const T=C.T;const tt=Object.entries(C.porT).sort((a,b)=>b[1].min-a[1].min);const mx=Math.max(1,...tt.map(([,v])=>v.min));
+    const PP=Object.entries(C.porP).sort((a,b)=>this.pnom(a[0]).localeCompare(this.pnom(b[0]),'es'));const tipos=Object.keys(EXP_TIPOS).filter(k=>C.porT[k]);const DD=Object.entries(C.porD).sort((a,b)=>a[0].localeCompare(b[0]));
+    const rph=(r,mm)=>mm>0?nf(r/(mm/60),1):'';
+    return this.filtrosHtml(false)+`<div class="kpis"><div class="kpi"><b>${nf(T.min/60,1)}</b><span>Horas registradas</span></div><div class="kpi"><b>${nf(T.fc)}</b><span>FC terminadas</span></div><div class="kpi"><b>${nf(T.remitos)}</b><span>Remitos</span></div><div class="kpi"><b>${nf(T.cajas)}</b><span>Cajas</span></div><div class="kpi"><b>${nf(T.bultos)}</b><span>Bultos</span></div><div class="kpi"><b>${nf(T.pallets)}</b><span>Pallets</span></div><div class="kpi"><b>${rph(T.remitos,T.fcMin)||'–'}</b><span>Remitos por hora de FC</span></div></div>
+     <div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn sec" id="xX">Descargar Excel</button></div>
+     <div class="grid2"><section class="panel"><h2>Horas por tarea</h2>${tt.length?tt.map(([k,v])=>`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><span>${EXP_TIPOS[k]?.[0]||''} ${esc(EXP_TIPOS[k]?.[1]||k)}</span><span class="note">${this.hm(v.min)} h · ${nf(T.min?v.min/T.min*100:0)}% · ${v.n.size} ${v.n.size===1?'vez':'veces'}</span></div><div style="height:8px;background:var(--line,#eee);border-radius:4px"><div style="height:8px;width:${v.min/mx*100}%;background:var(--acc,#f5c400);border-radius:4px"></div></div></div>`).join(''):'<p class="note">Sin tareas en el período.</p>'}</section>
+      <section class="panel"><h2>Preparado de FC por persona</h2>${PP.some(([,v])=>v.fc)?`<div class="tw"><table><tr><th>Persona</th><th class="n">FC</th><th class="n">Remitos</th><th class="n">Cajas</th><th class="n">Bultos</th><th class="n">Pallets</th><th class="n">Horas FC</th><th class="n">Remitos/h</th></tr>${PP.filter(([,v])=>v.fc).map(([pid,v])=>`<tr><td>${esc(this.pnom(pid))}</td><td class="n">${nf(v.fc)}</td><td class="n">${nf(v.remitos)}</td><td class="n">${nf(v.cajas)}</td><td class="n">${nf(v.bultos)}</td><td class="n">${nf(v.pallets)}</td><td class="n">${this.hm(v.fcMin)}</td><td class="n">${rph(v.remitos,v.fcMin)}</td></tr>`).join('')}<tr><th>Total</th><th class="n">${nf(T.fc)}</th><th class="n">${nf(T.remitos)}</th><th class="n">${nf(T.cajas)}</th><th class="n">${nf(T.bultos)}</th><th class="n">${nf(T.pallets)}</th><th class="n">${this.hm(T.fcMin)}</th><th class="n">${rph(T.remitos,T.fcMin)}</th></tr></table></div><p class="note">Horas FC = tiempo trabajado en las FC terminadas en el período (sin las pausas).</p>`:'<p class="note">No hay FC terminadas en el período.</p>'}</section></div>
+     <section class="panel"><h2>Horas por persona y tarea</h2>${PP.length?`<div class="tw"><table><tr><th>Persona</th>${tipos.map(k=>`<th class="n">${esc(EXP_TIPOS[k][1])}</th>`).join('')}<th class="n">Total</th></tr>${PP.map(([pid,v])=>`<tr><td>${esc(this.pnom(pid))}</td>${tipos.map(k=>`<td class="n">${v.t[k]?this.hm(v.t[k]):''}</td>`).join('')}<td class="n"><b>${this.hm(v.min)}</b></td></tr>`).join('')}</table></div><p class="note">Horas en h:mm. Para ver cuánto del día quedó sin registrar, Indicadores &gt; Sector &gt; Horas por persona.</p>`:'<p class="note">Sin tareas en el período.</p>'}</section>
+     <section class="panel"><h2>Por día</h2>${DD.length?`<div class="tw"><table><tr><th>Día</th><th class="n">Horas</th><th class="n">FC</th><th class="n">Remitos</th><th class="n">Cajas</th><th class="n">Bultos</th><th class="n">Pallets</th></tr>${DD.map(([d,v])=>`<tr><td>${fmtD(d)}</td><td class="n">${this.hm(v.min)}</td><td class="n">${nf(v.fc)}</td><td class="n">${nf(v.remitos)}</td><td class="n">${nf(v.cajas)}</td><td class="n">${nf(v.bultos)}</td><td class="n">${nf(v.pallets)}</td></tr>`).join('')}</table></div>`:'<p class="note">Sin datos.</p>'}</section>`},
+  b_res(B){this.bindF(B);$('#xX').onclick=()=>this.excel()},
+  excel(){if(typeof XLSX==='undefined'){toast('No se cargó la librería de Excel');return}const F=this.F;const L=this.filtrados();const C=this.calc(F.d0,F.d1,{pid:F.pid,tipo:F.tipo});const h=m=>Math.round(m/60*100)/100;
+    const R1=L.map(t=>{const c=t.cant||{};return {Fecha:this.fecha(t),Persona:this.pnom(t.pid),Legajo:persObj(t.pid)?.legajo||'',Tarea:this.tl(t),Detalle:t.det||'',Inicio:this.ini(t).replace('T',' '),Fin:this.fin(t).replace('T',' '),'Horas trabajadas':h(this.min(t)),Tramos:(t.ses||[]).length,Remitos:t.tipo==='fc'?(c.remitos??''):'',Cajas:t.tipo==='fc'?(c.cajas??''):'',Bultos:t.tipo==='fc'?(c.bultos??''):'',Pallets:t.tipo==='fc'?(c.pallets??''):'',Estado:t.estado==='terminado'?'Terminada':this.corriendo(t)?'En curso':'En pausa',Observaciones:t.obs||''}});
+    const R2=Object.entries(C.porP).map(([pid,v])=>{const o={Persona:this.pnom(pid)};for(const [k,[,n]] of Object.entries(EXP_TIPOS))o[n+' (h)']=h(v.t[k]||0);o['Total (h)']=h(v.min);o['FC terminadas']=v.fc;o.Remitos=v.remitos;o.Cajas=v.cajas;o.Bultos=v.bultos;o.Pallets=v.pallets;o['Horas FC']=h(v.fcMin);o['Remitos por hora']=v.fcMin?Math.round(v.remitos/(v.fcMin/60)*10)/10:'';return o});
+    const R3=Object.entries(C.porD).sort((a,b)=>a[0].localeCompare(b[0])).map(([d,v])=>({Día:d,Horas:h(v.min),'FC terminadas':v.fc,Remitos:v.remitos,Cajas:v.cajas,Bultos:v.bultos,Pallets:v.pallets}));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R1.length?R1:[{Fecha:''}]),'Tareas');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R2.length?R2:[{Persona:''}]),'Por persona');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(R3.length?R3:[{Día:''}]),'Por día');
+    XLSX.writeFile(wb,'Expedicion_'+F.d0+'_a_'+F.d1+'.xlsx')},
+  /* recuadro para Planta en vivo > Expedición */
+  vivoPanel(){const P=this.personal();const C=this.calc(today(),today());const R=P.map(p=>[p,this.run(p.id)[0]]);
+    return `<section class="panel"><div class="pzh" style="align-items:baseline"><h2 style="margin:0">Tareas de expedición ahora</h2><a href="#expedicion" class="btn link">ver todo</a></div>
+     <p class="note" style="margin:4px 0 8px">Hoy: ${nf(C.T.min/60,1)} h registradas · ${nf(C.T.fc)} FC · ${nf(C.T.remitos)} remitos · ${nf(C.T.cajas)} cajas · ${nf(C.T.bultos)} bultos · ${nf(C.T.pallets)} pallets</p>
+     ${R.length?`<div class="tw"><table><tr><th>Persona</th><th>Está en</th><th>Desde</th><th>En pausa</th></tr>${R.map(([p,t])=>`<tr><td>${esc(p.nombre)}</td><td>${t?this.ic(t)+' '+esc(this.lbl(t)):'<span class="note">sin tarea</span>'}</td><td>${t?esc(String(t.ses.slice(-1)[0].ini).slice(11,16))+(this.vieja(t)?' <span class="pill bad">de otro día</span>':''):''}</td><td class="note">${esc(this.pausadas(p.id).map(x=>this.tl(x)).join(', '))}</td></tr>`).join('')}</table></div>`:''}</section>`}
+};
+V.expedicion=EXP;
+
+
 /* ---------- router ---------- */
 /* fechas: mientras se escribe el año (0002, 0020…) el navegador ya da una fecha "válida" y la pantalla se redibujaba con el año 2.
    Se ignoran los años fuera de 2000–2100 hasta que esté completo, y el calendario queda entre esos años. */
@@ -5932,7 +6144,7 @@ function tokPortal(){try{return sessionStorage.getItem('rrhh_tok')||''}catch(e){
 S.portalOp=(()=>{try{const c=JSON.parse(sessionStorage.getItem('spl.portalOp')||'null');return c&&c.tok&&c.tok===tokPortal()?c:null}catch(e){return null}})();
 function modoSup(){let m=false;try{m=sessionStorage.getItem('spl.modoSup')==='1'}catch(e){}return m||(location.hash||'').slice(1).split('/')[0]==='ingreso'}
 function portalOpVigente(){if(modoSup())return null;const po=S.portalOp;if(!po||!po.op||po.tok!==tokPortal())return null;const per=persObj(po.op);if(!per||per.activo===false)return null;
-  const a=areaDe(po.op);if(AREAS_OP_PANEL.includes(a)&&!per.pinq)return null;return {...po,area:a}}
+  const a=areaDe(po.op);if(AREAS_OP_PANEL.includes(a)&&a!=='expedicion'&&!per.pinq)return null;return {...po,area:a}}
 async function validarPortalOp(){const t=tokPortal();if(!t){S.portalOp=null;return}
   try{const r=await fetch(PORTAL_SB.url+'/rest/v1/rpc/rrhh_emp_produccion',{method:'POST',headers:{apikey:PORTAL_SB.key,'Content-Type':'application/json'},body:JSON.stringify({p_token:t})});
     const j=r.ok?await r.json():null;
@@ -5970,6 +6182,7 @@ route();
   for(const k of ['productos','centros','personal','motivos','vinculos','ventas','perfiles','colores','pintura_std','motivos_pintura','motivos_armado','armado_std','operarios_cfg','us_std','ldm','mant_equipos','matrices','mant_check','mant_plan']){
     db.doc('maestro/'+k).onSnapshot(s=>{const prev=JSON.stringify(S.M[k]);S.M[k]=s.exists?s.data():null;S.loaded[k]=true;if(k==='perfiles'&&prev!==JSON.stringify(S.M[k])){route();return}changed('maestro')},()=>{})}
   for(const k of ['pendiente','parametros','stock','ajustes','objetivos','armado_plan','pintura_plan','pantalla','gratificacion','visibilidad'])db.doc('planificacion/'+k).onSnapshot(s=>{S.P[k]=s.exists?s.data():null;changed('plan')},()=>{});
+  S.expe=[];db.collection('expe').onSnapshot(q=>{S.expe=q.docs.map(d=>({id:d.id,...d.data()}));changed('datos')},()=>{});
   S.mant=[];db.collection('mant').onSnapshot(q=>{S.mant=q.docs.map(d=>({id:d.id,...d.data()}));changed('datos')},()=>{});
   S.derivs=[];db.collection('derivaciones').onSnapshot(q=>{S.derivs=q.docs.map(d=>({id:d.id,...d.data()}));changed('datos')},()=>{});
   S.fotopend=[];db.collection('fotopend').onSnapshot(q=>{S.fotopend=q.docs.map(d=>({id:d.id,...d.data()}));if(S.view==='taller')pendBar()},()=>{});
