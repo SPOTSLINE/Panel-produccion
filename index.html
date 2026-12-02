@@ -2964,7 +2964,9 @@ const GR={
  cDia(f,c){const d=this.dias()[f]||{};return d.ini||d.fin?{...c,inicio:d.ini||c.inicio,fin:d.fin||c.fin}:c},
  dayEnd(f,c){c=this.cDia(f,c);const {xp,xh}=this.dayInfo(f,c);return this.m(c.fin)+(xp>0?xh*60:0)},
  personMin(f,t,c){c=this.cDia(f,c);const {pres,par,xp,xh,xnet,xt}=this.dayInfo(f,c);const J=this.jornada(c)||1;const fin=this.m(c.fin);let pm=pres*this.prodMin(t,c)*Math.max(0,1-par/J);
-   if(xt>0)pm+=xt*Math.min(1,this.prodMin(t,c)/J);if(xnet>0&&xh>0&&t>fin){const X=xh*60;pm+=xnet*Math.min(1,(t-fin)/X)}return pm},
+   if(xt>0)pm+=xt*Math.min(1,this.prodMin(t,c)/J);
+   /* arrastre autorizado: US que faltaron en una semana y se suman al objetivo de este día (se convierten en minutos al ritmo del nivel 1) */
+   const arr=+((this.dias()[f]||{}).arrastreUS)||0;if(arr>0)pm+=arr*c.minUS/c.objEf*Math.min(1,this.prodMin(t,c)/J);if(xnet>0&&xh>0&&t>fin){const X=xh*60;pm+=xnet*Math.min(1,(t-fin)/X)}return pm},
  obj(pm,c){return c.objEf*pm/c.minUS},piso(pm,c){return c.pisoEf*pm/c.minUS},
  std(code){return USM.std(code)},
  lotes(f,c){c=c||this.c();const A=entArm().filter(e=>e.tipo==='armado'&&e.fecha===f).map(e=>{const st=this.std(String(e.code||'').toUpperCase());const q=+e.qty||0;
@@ -3005,7 +3007,7 @@ const GR={
    return `<div class="panel grs" data-grgo data-vis="planta.franja_objetivo" role="button" tabindex="0" style="cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 22px;align-items:baseline;padding:10px 16px;text-decoration:none;color:inherit">
     <b>Objetivo</b><span class="note">semana ${this.sem(R.W.ws)}</span>
     <span>Semana: <b>${pct1(R.W.ef)}</b> <span class="note">de eficiencia · el premio se define el miércoles al cierre, arriba de ${pct1(R.c.objEf)}</span></span>
-    <span>Hoy: <b>${nf(R.usHoy)}</b> US <span class="note">de ${nf(R.objDay)}</span> · <b class="${R.L.length?(R.diff>=0?'good':'poor'):''}">${R.L.length?(R.diff>=0?'+':'−')+nf(Math.abs(R.diff))+' US '+(R.diff>=0?'adelantados':'atrasados'):'sin armado registrado todavía'}</b></span>
+    <span>Hoy: <b>${nf(R.usHoy)}</b> US <span class="note">de ${nf(R.objDay)}${(+((this.dias()[R.hoy]||{}).arrastreUS)||0)>0?` (incluye +${nf((this.dias()[R.hoy]||{}).arrastreUS)} que faltaron la semana pasada)`:''}</span> · <b class="${R.L.length?(R.diff>=0?'good':'poor'):''}">${R.L.length?(R.diff>=0?'+':'−')+nf(Math.abs(R.diff))+' US '+(R.diff>=0?'adelantados':'atrasados'):'sin armado registrado todavía'}</b></span>
     <span class="note" style="margin-left:auto">ver detalle ›</span></div>`},
  /* umbral de hoy según el avance de la semana (mismo criterio que el reporte): lo que falta ÷ días que quedan, incluido hoy */
  avance(R){const c=R.c,rows=R.W.rows||[];const hoyR=rows.find(r=>r.hoy);if(!hoyR||!R.objDay)return {k1:1,k2:1,meta:R.objDay,meta2:R.topeDay};
