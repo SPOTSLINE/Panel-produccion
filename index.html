@@ -3810,6 +3810,34 @@ function modalOrdenPintura(X,q,onOk){const C=colores();const pend=pendientePorCo
   $('#opGo').onclick=async()=>{const E=$('#opE');const R=rows.map(r=>({c:String(r.c||'').trim().toUpperCase(),q:+r.q||0})).filter(r=>r.q>0);if(!R.length){E.textContent='Poné al menos un color con cantidad.';return}if(R.some(r=>!r.c)){E.textContent='Falta el color en algún renglón.';return}
     const t=R.reduce((a,r)=>a+r.q,0);if(t>q){E.textContent=`Repartiste ${nf(t)} y se mandan ${nf(q)}.`;return}if(busy('#opGo'))return;
     try{await onOk(t,R,{prioridad:$('#opPr').value,fecha_req:$('#opF').value,obs:$('#opO').value.trim()});m.remove()}catch(e){E.textContent='No se pudo guardar.'}finally{done('#opGo')}}}
+/* ---------- orden de armado automática al terminar la pintura (desde 2026-12-02) ----------
+   Cuando están pintadas (orden de pintura completa o cerrada) todas las piezas que el artículo pinta, en un color, se crea sola la orden de armado
+   del código "normal" de ese artículo y color (vinculado a su listado; sin variantes CENCO, ML, SL, LED, RU…), por los juegos completos pintados.
+   Si para ese artículo y color ya hay una orden de armado reciente (creada desde 3 días antes de la primera tanda) o ya se armó algo desde la primera tanda,
+   se toma como cubierta por el plan y no se crea otra. Si el código no es único, no se crea. */
+const AUTO_ARM_DESDE='2026-12-02';
+function famOpint(o){if(o.arts&&o.arts.length===1)return o.arts[0];const k=String(o.key||'');if(k&&!k.startsWith('C:'))return k.split('|')[0];return null}
+function codigoArmado(fam,color){const V=S.M.vinculos?.items||{};const BAD=/CEN$|CEN\b|CENCO|ML$|SL$|LED|^RU|-RU$|PK\d|XL$|SB$|NSB$|MAD$|-BV$|-CO$|CRO$/;
+  const c=Object.keys(V).filter(k=>V[k]===fam&&!BAD.test(k)&&nrm(colorDeCodigo(k,fam)||'')===nrm(color));return c.length===1?c[0]:null}
+function autoArmPendientes(){const pp=pintadoPorOrden();const last={},first={};for(const e of entPint())if(e.tipo==='tanda'&&e.opint){if(!last[e.opint]||e.fecha>last[e.opint])last[e.opint]=e.fecha;if(!first[e.opint]||e.fecha<first[e.opint])first[e.opint]=e.fecha}
+  const req={};for(const o of S.opint||[]){const f=famOpint(o);if(!f||o.armada)continue;(req[f]=req[f]||new Set()).add(o.key)}
+  const G={};for(const o of S.opint||[]){if(o.armada||o.oarmAuto||o.estado==='cancelada')continue;const f=famOpint(o);const ok=pp[o.id]?.ok||0;if(!f||!ok||!(ok>=o.cant||o.estado==='cerrada'))continue;if(!(last[o.id]>=AUTO_ARM_DESDE))continue;(G[f+'|'+o.color]=G[f+'|'+o.color]||[]).push(o)}
+  const out=[];for(const [k,L] of Object.entries(G)){const i=k.indexOf('|');const fam=k.slice(0,i),color=k.slice(i+1);const need=[...(req[fam]||[])];const per={};for(const o of L)per[o.key]=(per[o.key]||0)+(pp[o.id]?.ok||0);
+    if(need.some(x=>!per[x]))continue;const juegos=Math.min(...need.map(x=>per[x]));const desde=L.map(o=>first[o.id]).filter(Boolean).sort()[0]||today();
+    const d3=addDays(desde,-3);const cubierta=(S.oarm||[]).some(a=>a.fam===fam&&nrm(a.color||'')===nrm(color)&&String(a.ts||'').slice(0,10)>=d3)||entArm().some(e=>e.tipo==='armado'&&e.fam===fam&&nrm(e.color||'')===nrm(color)&&e.fecha>=desde);
+    out.push({fam,color,L,juegos,desde,cubierta,code:codigoArmado(fam,color)})}
+  return out}
+let autoArmBusy=false;
+async function autoArmado(){if(autoArmBusy||!S.db||!S.canPlan||!S.opint||!S.oarm||!S.M?.vinculos)return;autoArmBusy=true;try{
+  for(const g of autoArmPendientes()){if(!g.code&&!g.cubierta)continue;const id='arm-auto-'+g.L.map(o=>o.id).sort()[0];
+    if((S.oarm||[]).some(a=>a.id===id))continue;try{const ya=await S.db.collection('oarm').doc(id).get();if(ya.exists)continue}catch(e){}
+    const q=g.cubierta?0:g.juegos;const pend=0;
+    let nuevo=null;if(q>0){const n=(S.oarm||[]).reduce((a,o)=>Math.max(a,parseInt(String(o.numero).replace(/\D/g,''),10)||0),0)+1;const fam=S.M.vinculos.items[g.code]||g.fam;
+      nuevo='ARM-'+String(n).padStart(4,'0');await S.db.collection('oarm').doc(id).set({id,numero:nuevo,code:g.code,fam,color:colorDeCodigo(g.code,fam)||g.color,cant:q,prioridad:g.L.some(o=>o.prioridad==='urgente')?'urgente':'normal',fecha_req:today(),estado:'abierta',linea:'Armado 1',obs:'Creada automáticamente al terminar la pintura ('+g.L.map(o=>o.numero).join(', ')+')'+(pend?'. Se descontaron '+pend+' pendientes de otras órdenes abiertas del mismo código':''),auto:true,opints:g.L.map(o=>o.id),ts:new Date().toISOString(),por:S.uid||null})}
+    for(const o of g.L)await S.db.collection('opint').doc(o.id).update({oarmAuto:nuevo?id:'cubierta'});
+    if(nuevo)toast('Orden de armado '+nuevo+' creada automáticamente: '+g.code+' x '+q)}}
+  catch(e){console.error('autoArmado',e)}finally{autoArmBusy=false}}
+setInterval(()=>{try{autoArmado()}catch(e){}},45000);setTimeout(()=>{try{autoArmado()}catch(e){}},15000);
 async function crearOrdenesPintura(X,R,meta,movId){let n=opintNextNum();for(const r of R){const id='pin-'+newId();await S.db.collection('opint').doc(id).set({id,numero:'PIN-'+String(n++).padStart(4,'0'),key:X.key,pieza:X.pieza,codigo:X.codigo||null,arts:X.arts||[],color:r.c,cant:r.q,prioridad:meta.prioridad,fecha_req:meta.fecha_req,obs:meta.obs,estado:'abierta',mov:movId||null,ts:new Date().toISOString(),por:S.uid||null})}}
 function htmlOrdenesPintura(){const A=opintAbiertas();const ed=S.canPlan;
   return `<section class="panel"><p class="note" style="margin-top:0">Lo que el planificador definió pintar: pieza, color y cantidad. Las tandas se cargan contra estas órdenes.</p>
@@ -4427,7 +4455,8 @@ vincular(L,iid,B){const it=(L.items||[]).find(i=>i.id===iid);if(!it||!S.canPlan)
   const det=X.slice(0,15).map(x=>`${x.code}: ${nf(x.cant-(av[x.id]||0))} u., requerida ${fmtD(ag.R[x.id]?.fin?.f||today())}${vinc[x.code]?'':' (no pasa por taller: sin control de piezas)'}`).join('\n');
   const mesaSel=await elegirMesaArm(`Crear ${X.length===1?'la orden':X.length+' órdenes'} de armado de ${L.nombre}:\n\n${det}${X.length>15?'\n…':''}\n\nLa fecha requerida de cada una es el fin estimado del renglón en el plan.`);if(mesaSel===false)return;
   let n=(S.oarm||[]).reduce((a,o)=>Math.max(a,parseInt(String(o.numero).replace(/\D/g,''),10)||0),0);const hechas={};
-  try{for(const x of X){n++;const id='arm-'+newId();const fam=vinc[x.code]||null;const q=Math.max(1,x.cant-(av[x.id]||0));
+  try{for(const x of X){const au=(S.oarm||[]).find(a=>a.auto&&a.estado==='abierta'&&a.code===x.code&&!a.plRow);if(au){await S.db.collection('oarm').doc(au.id).update({plRow:x.id,linea:L.nombre,obs:[au.obs,x.obs].filter(Boolean).join('. ')});hechas[x.id]={id:au.id,base:av[x.id]||0};continue}
+      n++;const id='arm-'+newId();const fam=vinc[x.code]||null;const q=Math.max(1,x.cant-(av[x.id]||0));
       await S.db.collection('oarm').doc(id).set({id,numero:'ARM-'+String(n).padStart(4,'0'),code:x.code,fam,...(fam?{}:{sinListado:true}),color:colorDeCodigo(x.code,fam)||'SIN PINTAR',cant:q,prioridad:'normal',fecha_req:ag.R[x.id]?.fin?.f||today(),estado:'abierta',linea:L.nombre,...(mesaSel?{mesa:mesaSel}:{}),obs:x.obs||'',ts:new Date().toISOString(),por:S.uid||null});hechas[x.id]={id,base:av[x.id]||0}}}
   catch(e){toast('Falló una orden; se crearon '+Object.keys(hechas).length)}
   if(Object.keys(hechas).length){await this.mut(L.id,l=>{for(const [iid,h] of Object.entries(hechas)){const y=l.items.find(i=>i.id===iid);if(y){y.oarm=h.id;y.base=h.base}}});for(const k of Object.keys(hechas))this.sel.delete(k);
