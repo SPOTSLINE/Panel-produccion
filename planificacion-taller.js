@@ -1,4 +1,4 @@
-/* Spotsline · Plan del día por persona en Taller (v2 2026-11-30: semana por persona)
+/* Spotsline · Plan del día por persona en Taller (v3 2026-12-01: semana por persona y arrastre del plan anterior)
    Se agrega al panel con:  <script src="planificacion-taller.js"></script>  antes de </body> (después de reporte.js si está).
    Amplía Planificación → Asignación: a cada persona se le cargan las tareas del día (orden, pieza, operación, cantidad)
    y va sumando las horas contra la jornada (7 h 35 min netas + horas extra planificadas). */
@@ -35,6 +35,26 @@
           segs.push({k:k,z:z,dia:dias[di],di:di,ini:t,fin:e,min:take});if(ini==null)ini={dia:dias[di],t:t};rem-=take;t=e}
         z._fin={dia:dias[di],t:t,di:di}});
       return {segs:segs,dias:dias}};
+    /* arrastre: si el día no tiene plan propio, se trae lo que quedaba del último plan guardado (lo que la proyección de ese plan ponía en este día o después), topeado por lo que todavía falta de cada orden */
+    ASG.arrastre=async function(f){var f0=null,D=null;for(var i=1;i<=14&&!D;i++){var g=new Date(f+'T12:00:00');g.setDate(g.getDate()-i);var fs=g.toISOString().slice(0,10);var d=await this.leer(fs);if(d&&Object.values(d.items||{}).some(function(x){return (x.tareas||[]).some(function(z){return +z.qty>0})})){D=d;f0=fs}}
+      if(!D)return null;var sd=this.d,sf=this.f;var items={},n=0;
+      try{this.d=JSON.parse(JSON.stringify(D));this.f=f0;
+        for(var pid in this.d.items){var x=this.d.items[pid];var it={maq:(x.maq||[]).slice(),obs:'',aus:false};
+          if(!x.aus&&(x.tareas||[]).length){var S2=this.semana(pid);var rest={};S2.segs.forEach(function(s){if(s.dia>=f)rest[s.k]=(rest[s.k]||0)+s.min});
+            var T=(x.tareas||[]).filter(function(z){return (+z.qty||0)>0});var nt=[];
+            T.forEach(function(z,k){if(!rest[k]||!(+z.seg>0))return;var q=Math.round(rest[k]*60/(+z.seg));var r=wo(z.ord);if(r.w)q=Math.min(q,faltaDe(z.ord));if(q>0){nt.push({ord:z.ord,txt:z.txt||txtDe(z.ord),qty:q,seg:+z.seg});n++}});
+            if(nt.length)it.tareas=nt}
+          if((it.maq||[]).some(Boolean)||it.tareas)items[pid]=it}}
+      finally{this.d=sd;this.f=sf}
+      return n?{fecha:f,items:items,arrastre:{desde:f0,tareas:n}}:null};
+    var abrir0=ASG.abrir;
+    ASG.abrir=async function(){if(!this.f)this.f=this.proxHabil(today());
+      if(this.cargado!==this.f){var f=this.f;var d=await this.leer(f);var tiene=d&&Object.values(d.items||{}).some(function(x){return (x.tareas||[]).length});
+        if(!tiene){var a=null;try{a=await this.arrastre(f)}catch(e){console.error(e)}
+          if(a&&this.f===f){if(d)for(var k in d.items){var y=d.items[k];a.items[k]=Object.assign({},a.items[k]||{},{maq:(y.maq||[]).some(Boolean)?y.maq:((a.items[k]||{}).maq||[]),obs:y.obs||'',aus:!!y.aus})}
+            this.cargado=f;this.d=a;this.sucio=true;this.render();return}}}
+      return abrir0.apply(this,arguments)};
+
     ASG.render=function(){
       render0.apply(this,arguments);
       var el=document.getElementById('tpA');if(!el||!this.d)return;
@@ -60,6 +80,7 @@
       var box=document.createElement('div');box.className='panel';box.id='ptlBox';
       box.innerHTML='<style>.ptl{border:1px solid var(--line,#dedad0);border-radius:10px;padding:10px 12px;margin:8px 0}.ptlbar{height:8px;background:#ece8df;border-radius:5px;overflow:hidden;margin-top:6px}.ptlbar i{display:block;height:100%}</style>'+
         '<div class="row" style="justify-content:space-between;align-items:flex-end"><h3 style="margin:0">Plan del día por persona · Taller</h3><span class="note">Total planificado <b>'+hm(tot.used)+'</b> de '+hm(tot.disp)+' h ('+(tot.disp?Math.round(tot.used/tot.disp*100):0)+'%)</span></div>'+
+        (self.d.arrastre?'<p class="note" style="margin:6px 0;padding:8px 10px;border:1px solid var(--lamp,#e0a800);border-radius:6px"><b>Traído del plan del '+escx(diaCorto(self.d.arrastre.desde))+'</b>: este día no tenía plan propio, así que se cargó lo que ese plan dejaba para hoy en adelante ('+self.d.arrastre.tareas+' tareas), descontando lo que ya se hizo. Revisalo y tocá <b>Guardar</b> para dejarlo como plan del día.</p>':'')+
         '<p class="note" style="margin:6px 0">Elegí las tareas de cada persona en orden: la cantidad propuesta es todo lo que falta de la orden; si no entra en la jornada (7 h 35 min netas, de 06:00 a 14:00 con desayuno de 10:25 a 10:50) sigue los días hábiles siguientes, como se ve en la semana de abajo. Las horas salen del tiempo por pieza de la ruta. Se guarda con el botón Guardar de arriba.</p>'+html;
       el.appendChild(box);
       /* Gantt de la semana: cada persona con sus tareas estiradas en los días que llevan */
