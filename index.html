@@ -1657,9 +1657,9 @@ function elegirOTs(os,tipo){
   m.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const a=b.dataset.m;if(a==='nada')sel.clear();else vis().forEach(x=>{if(a==='todas'||x.hecho<x.l.cant)sel.add(x.num);else sel.delete(x.num)});draw()});
   {const rc=$('#oRen');rc.checked=lsGet('otren')==='1';rc.onchange=()=>lsSet('otren',rc.checked?'1':'0')}
   {const f=$('#oFmt');f.value=lsGet('otfmt')||'a6';f.onchange=()=>{lsSet('otfmt',f.value);cnt()}}
-  $('#oCama').onclick=()=>{const out=L.filter(x=>sel.has(x.num));if(out.length<2){toast('Marcá al menos dos órdenes para la misma cama');return}const tp=new Set(out.map(x=>x.w.tipo));if(tp.size>1){toast('Todas tienen que ser del mismo tipo de máquina');return}if(out.length>8){toast('Hasta 8 órdenes por cama');return}hojaCama(out)};
+  $('#oCama').onclick=()=>{const out=L.filter(x=>sel.has(x.num));if(out.length<2){toast('Marcá al menos dos órdenes para la misma cama');return}const tp=new Set(out.map(x=>x.w.tipo));if(tp.size>1){toast('Todas tienen que ser del mismo tipo de máquina');return}if(out.length>8){toast('Hasta 8 órdenes por cama');return}close();hojaCama(out)};
   {const mo=$('#oModo');mo.value=lsGet('otmodo')||'proceso';mo.onchange=()=>{lsSet('otmodo',mo.value);cnt()}}
-  $('#oGo').onclick=()=>{const out=L.filter(x=>sel.has(x.num));if(!out.length){toast('Marcá al menos una orden de trabajo');return}if($('#oModo').value==='pieza'){descargarPiezas(agruparPorPieza(out),$('#oFmt').value);return}descargarOTs(out,$('#oFmt').value,$('#oRen').checked)};
+  $('#oGo').onclick=()=>{const out=L.filter(x=>sel.has(x.num));if(!out.length){toast('Marcá al menos una orden de trabajo');return}const fm=$('#oFmt').value,rn=$('#oRen').checked;if($('#oModo').value==='pieza'){close();descargarPiezas(agruparPorPieza(out),fm);return}close();descargarOTs(out,fm,rn)};
   draw();$('#oGo').focus()}
 
 function hojaCama(L){if(!window.jspdf){toast('No se pudo cargar el generador de PDF. Recargá la página.');return}const {jsPDF}=window.jspdf;const d=new jsPDF({orientation:'landscape',unit:'mm',format:[148.5,105]});
