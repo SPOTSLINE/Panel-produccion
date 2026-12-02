@@ -2958,7 +2958,7 @@ const GR={
  diaHab(f){const d=this.dias()[f];if(d&&d.presentes!=null&&d.presentes!==''&&+d.presentes===0)return false;return this.isWork(f)||!!(d&&+d.presentes>0)},
  xTaller(f,ref){if(f<GR_RELOJ_DESDE||typeof empleadoHoras!=='function')return null;let p=addDays(f,-1),k=0;while(!this.diaHab(p)&&k<10){p=addDays(p,-1);k++}const dias=[];for(let x=p;x<f;x=addDays(x,1))dias.push(x);
    if(!S.horas||!S.horasHasta||S.horasHasta<f)return {net:0,gente:[],de:dias,pend:true};const hm=s=>{const q=String(s||'0:0').split(':');return (+q[0]||0)*60+(+q[1]||0)};let net=0;const gente=[];
-   for(const x of dias){const [y,m,dd]=x.split('-');const dmy=`${dd}/${m}/${y}`;for(const pp of (S.M.personal?.items||[])){if(!GR_TALLER.includes(pp.nombre))continue;const em=empleadoHoras(pp.id);const z=em&&(em.dias||[]).find(q=>q.date===dmy);if(!z)continue;const H=Math.floor((hm(z.e50)+hm(z.e100))/60);if(H<1)continue;net+=Math.max(0,H*60-(ref||0));gente.push(pp.nombre+' '+H+' h ('+x.slice(8)+'/'+x.slice(5,7)+')')}}
+   for(const x of dias){const [y,m,dd]=x.split('-');const dmy=`${dd}/${m}/${y}`;const noP=((this.dias()[x]||{}).sinProduccion)||[];for(const pp of (S.M.personal?.items||[])){if(!GR_TALLER.includes(pp.nombre)||noP.includes(pp.nombre))continue;const em=empleadoHoras(pp.id);const z=em&&(em.dias||[]).find(q=>q.date===dmy);if(!z)continue;const H=Math.floor((hm(z.e50)+hm(z.e100))/60);if(H<1)continue;net+=Math.max(0,H*60-(ref||0));gente.push(pp.nombre+' '+H+' h ('+x.slice(8)+'/'+x.slice(5,7)+')')}}
    return {net,gente,de:dias,pend:false}},
  /* turno distinto un día puntual (ej. sábado de 6 a 12) */
  cDia(f,c){const d=this.dias()[f]||{};return d.ini||d.fin?{...c,inicio:d.ini||c.inicio,fin:d.fin||c.fin}:c},
