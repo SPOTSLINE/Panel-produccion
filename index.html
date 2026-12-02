@@ -3810,32 +3810,35 @@ function modalOrdenPintura(X,q,onOk){const C=colores();const pend=pendientePorCo
   $('#opGo').onclick=async()=>{const E=$('#opE');const R=rows.map(r=>({c:String(r.c||'').trim().toUpperCase(),q:+r.q||0})).filter(r=>r.q>0);if(!R.length){E.textContent='Poné al menos un color con cantidad.';return}if(R.some(r=>!r.c)){E.textContent='Falta el color en algún renglón.';return}
     const t=R.reduce((a,r)=>a+r.q,0);if(t>q){E.textContent=`Repartiste ${nf(t)} y se mandan ${nf(q)}.`;return}if(busy('#opGo'))return;
     try{await onOk(t,R,{prioridad:$('#opPr').value,fecha_req:$('#opF').value,obs:$('#opO').value.trim()});m.remove()}catch(e){E.textContent='No se pudo guardar.'}finally{done('#opGo')}}}
-/* ---------- orden de armado automática al terminar la pintura (desde 2026-12-02) ----------
-   Cuando están pintadas (orden de pintura completa o cerrada) todas las piezas que el artículo pinta, en un color, se crea sola la orden de armado
-   del código "normal" de ese artículo y color (vinculado a su listado; sin variantes CENCO, ML, SL, LED, RU…), por los juegos completos pintados.
-   Si para ese artículo y color ya hay una orden de armado reciente (creada desde 3 días antes de la primera tanda) o ya se armó algo desde la primera tanda,
-   se toma como cubierta por el plan y no se crea otra. Si el código no es único, no se crea. */
+/* ---------- renglón automático en el plan de armado al terminar la pintura (desde 2026-12-02) ----------
+   Cuando están pintadas (orden de pintura completa o cerrada) todas las piezas que el artículo pinta, en un color, se agrega al final del plan de armado
+   (primera línea) un renglón con los juegos completos pintados y el código sugerido de ese artículo y color (el "normal": sin CENCO, ML, SL, LED, RU…).
+   El código se puede cambiar en el plan (CENCO, RUMA, etc.) y la orden de armado se crea desde ahí, como siempre.
+   No se agrega si el plan ya tiene un renglón pendiente de ese artículo y color, si hay una orden de armado reciente (desde 3 días antes de la primera tanda)
+   o si ya se armó algo desde la primera tanda. */
 const AUTO_ARM_DESDE='2026-12-02';
 function famOpint(o){if(o.arts&&o.arts.length===1)return o.arts[0];const k=String(o.key||'');if(k&&!k.startsWith('C:'))return k.split('|')[0];return null}
-function codigoArmado(fam,color){const V=S.M.vinculos?.items||{};const BAD=/CEN$|CEN\b|CENCO|ML$|SL$|LED|^RU|-RU$|PK\d|XL$|SB$|NSB$|MAD$|-BV$|-CO$|CRO$/;
-  const c=Object.keys(V).filter(k=>V[k]===fam&&!BAD.test(k)&&nrm(colorDeCodigo(k,fam)||'')===nrm(color));return c.length===1?c[0]:null}
+function codigosArmado(fam,color){const V=S.M.vinculos?.items||{};const BAD=/CEN$|CEN\b|CENCO|ML$|SL$|LED|^RU|-RU$|PK\d|XL$|SB$|NSB$|MAD$|-BV$|-CO$|CRO$/;
+  const todos=Object.keys(V).filter(k=>V[k]===fam&&nrm(colorDeCodigo(k,fam)||'')===nrm(color)).sort((x,y)=>x.length-y.length||x.localeCompare(y));const base=todos.filter(k=>!BAD.test(k));
+  return {sug:base.length===1?base[0]:null,todos}}
+function codigoArmado(fam,color){return codigosArmado(fam,color).sug}
 function autoArmPendientes(){const pp=pintadoPorOrden();const last={},first={};for(const e of entPint())if(e.tipo==='tanda'&&e.opint){if(!last[e.opint]||e.fecha>last[e.opint])last[e.opint]=e.fecha;if(!first[e.opint]||e.fecha<first[e.opint])first[e.opint]=e.fecha}
   const req={};for(const o of S.opint||[]){const f=famOpint(o);if(!f||o.armada)continue;(req[f]=req[f]||new Set()).add(o.key)}
-  const G={};for(const o of S.opint||[]){if(o.armada||o.oarmAuto||o.estado==='cancelada')continue;const f=famOpint(o);const ok=pp[o.id]?.ok||0;if(!f||!ok||!(ok>=o.cant||o.estado==='cerrada'))continue;if(!(last[o.id]>=AUTO_ARM_DESDE))continue;(G[f+'|'+o.color]=G[f+'|'+o.color]||[]).push(o)}
+  const G={};for(const o of S.opint||[]){if(o.armada||o.planAuto||o.oarmAuto||o.estado==='cancelada')continue;const f=famOpint(o);const ok=pp[o.id]?.ok||0;if(!f||!ok||!(ok>=o.cant||o.estado==='cerrada'))continue;if(!(last[o.id]>=AUTO_ARM_DESDE))continue;(G[f+'|'+o.color]=G[f+'|'+o.color]||[]).push(o)}
   const out=[];for(const [k,L] of Object.entries(G)){const i=k.indexOf('|');const fam=k.slice(0,i),color=k.slice(i+1);const need=[...(req[fam]||[])];const per={};for(const o of L)per[o.key]=(per[o.key]||0)+(pp[o.id]?.ok||0);
     if(need.some(x=>!per[x]))continue;const juegos=Math.min(...need.map(x=>per[x]));const desde=L.map(o=>first[o.id]).filter(Boolean).sort()[0]||today();
     const d3=addDays(desde,-3);const cubierta=(S.oarm||[]).some(a=>a.fam===fam&&nrm(a.color||'')===nrm(color)&&String(a.ts||'').slice(0,10)>=d3)||entArm().some(e=>e.tipo==='armado'&&e.fam===fam&&nrm(e.color||'')===nrm(color)&&e.fecha>=desde);
-    out.push({fam,color,L,juegos,desde,cubierta,code:codigoArmado(fam,color)})}
+    out.push({fam,color,L,juegos,desde,cubierta,...codigosArmado(fam,color)})}
   return out}
 let autoArmBusy=false;
-async function autoArmado(){if(autoArmBusy||!S.db||!S.canPlan||!S.opint||!S.oarm||!S.M?.vinculos)return;autoArmBusy=true;try{
-  for(const g of autoArmPendientes()){if(!g.code&&!g.cubierta)continue;const id='arm-auto-'+g.L.map(o=>o.id).sort()[0];
-    if((S.oarm||[]).some(a=>a.id===id))continue;try{const ya=await S.db.collection('oarm').doc(id).get();if(ya.exists)continue}catch(e){}
-    const q=g.cubierta?0:g.juegos;const pend=0;
-    let nuevo=null;if(q>0){const n=(S.oarm||[]).reduce((a,o)=>Math.max(a,parseInt(String(o.numero).replace(/\D/g,''),10)||0),0)+1;const fam=S.M.vinculos.items[g.code]||g.fam;
-      nuevo='ARM-'+String(n).padStart(4,'0');await S.db.collection('oarm').doc(id).set({id,numero:nuevo,code:g.code,fam,color:colorDeCodigo(g.code,fam)||g.color,cant:q,prioridad:g.L.some(o=>o.prioridad==='urgente')?'urgente':'normal',fecha_req:today(),estado:'abierta',linea:'Armado 1',obs:'Creada automáticamente al terminar la pintura ('+g.L.map(o=>o.numero).join(', ')+')'+(pend?'. Se descontaron '+pend+' pendientes de otras órdenes abiertas del mismo código':''),auto:true,opints:g.L.map(o=>o.id),ts:new Date().toISOString(),por:S.uid||null})}
-    for(const o of g.L)await S.db.collection('opint').doc(o.id).update({oarmAuto:nuevo?id:'cubierta'});
-    if(nuevo)toast('Orden de armado '+nuevo+' creada automáticamente: '+g.code+' x '+q)}}
+async function autoArmado(){if(autoArmBusy||!S.db||!S.canPlan||!S.opint||!S.oarm||!S.M?.vinculos||typeof PLA==='undefined')return;const Ln=(PLA.data().lineas||[])[0];if(!Ln)return;autoArmBusy=true;try{const V=S.M.vinculos.items||{};
+  for(const g of autoArmPendientes()){const rid='auto-'+g.L.map(o=>o.id).sort()[0];const L=(PLA.data().lineas||[])[0];if((L.items||[]).some(i=>i.id===rid))continue;
+    const enPlan=(L.items||[]).some(i=>!i.hecho&&(i.auto?(i.autoFam===g.fam&&nrm(i.autoColor||'')===nrm(g.color)):(V[i.code]===g.fam&&nrm(colorDeCodigo(i.code,g.fam)||'')===nrm(g.color))));
+    let agregado=false;if(!g.cubierta&&!enPlan){const code=g.sug||g.todos[0]||g.fam;const dot=(L.items||[]).find(i=>i.dot)?.dot||null;
+      const obs='Pintado: '+g.L.map(o=>o.numero).join(', ')+(g.sug?'':' · Revisá el código'+(g.todos.length>1?' (opciones: '+g.todos.join(', ')+')':''));
+      await PLA.mut(L.id,l=>{if(l.items.some(i=>i.id===rid))return;l.items.push({id:rid,code,desc:(typeof USM!=='undefined'&&USM.raw(code)?.[3])||'',cant:g.juegos,dot,obs,std:null,auto:true,autoFam:g.fam,autoColor:g.color,opints:g.L.map(o=>o.id),ts:new Date().toISOString()})});agregado=true}
+    for(const o of g.L)await S.db.collection('opint').doc(o.id).update({planAuto:agregado?rid:'cubierta'});
+    if(agregado)toast('Agregado al plan de armado: '+(g.sug||g.fam)+' x '+g.juegos+' (terminó la pintura)')}}
   catch(e){console.error('autoArmado',e)}finally{autoArmBusy=false}}
 setInterval(()=>{try{autoArmado()}catch(e){}},45000);setTimeout(()=>{try{autoArmado()}catch(e){}},15000);
 async function crearOrdenesPintura(X,R,meta,movId){let n=opintNextNum();for(const r of R){const id='pin-'+newId();await S.db.collection('opint').doc(id).set({id,numero:'PIN-'+String(n++).padStart(4,'0'),key:X.key,pieza:X.pieza,codigo:X.codigo||null,arts:X.arts||[],color:r.c,cant:r.q,prioridad:meta.prioridad,fecha_req:meta.fecha_req,obs:meta.obs,estado:'abierta',mov:movId||null,ts:new Date().toISOString(),por:S.uid||null})}}
@@ -4397,7 +4400,7 @@ render(B){const D=this.data();const ed=S.canPlan;const cal=D.cal||{feriados:[],s
   const und=pend.reduce((a,i)=>a+ag.R[i.id].falta,0);const vinc=S.M.vinculos?.items||{};const OA=Object.fromEntries((S.oarm||[]).map(o=>[o.id,o]));
   const puedeOrden=it=>!it.oarm&&!it.hecho&&ag.R[it.id].falta>0;for(const id of [...this.sel])if(!its.some(i=>i.id===id&&puedeOrden(i)))this.sel.delete(id);
   const fila=(it,k)=>{const r=ag.R[it.id];const h=av[it.id]||0;const s=this.std(it);const o=it.oarm?OA[it.oarm]:null;const vivo=!it.hecho&&r.falta>0;return `<tr${it.hecho||!r.falta?' class="off"':''}${ed&&vivo?` draggable="true" data-pldr="${esc(it.id)}"`:''}>
-    ${ed?`<td style="white-space:nowrap">${vivo?'<span class="note" title="Arrastrá para mover" style="cursor:grab;user-select:none;font-size:16px;padding:0 4px">⠿</span>':''}${puedeOrden(it)?`<input type="checkbox" data-plsel="${esc(it.id)}" ${this.sel.has(it.id)?'checked':''} style="width:auto" title="Seleccionar para crear la orden de armado">`:''}</td>`:''}<td class="n">${k+1}</td><td><b>${esc(it.code)}</b>${!vinc[it.code]&&!it.hecho&&r.falta>0?' <span class="pill" title="No tiene listado de operaciones: se puede crear la orden igual (para productos que no pasan por taller), sin control de piezas. Si sí pasa por taller, tocá vincular.">no pasa por taller</span>':''}${it.desc?`<br><span class="note">${esc(it.desc)}</span>`:''}${o?`<br><span class="pill">${esc(o.numero)}</span>`:''}</td>
+    ${ed?`<td style="white-space:nowrap">${vivo?'<span class="note" title="Arrastrá para mover" style="cursor:grab;user-select:none;font-size:16px;padding:0 4px">⠿</span>':''}${puedeOrden(it)?`<input type="checkbox" data-plsel="${esc(it.id)}" ${this.sel.has(it.id)?'checked':''} style="width:auto" title="Seleccionar para crear la orden de armado">`:''}</td>`:''}<td class="n">${k+1}</td><td>${ed&&!it.oarm&&!it.hecho?`<input data-plc="${esc(it.id)}" value="${esc(it.code)}" list="dlPla" autocomplete="off" title="Código a armar (podés cambiarlo: CENCO, RUMA, etc.)" style="width:160px;font-weight:700">`:`<b>${esc(it.code)}</b>`}${it.auto?' <span class="pill lamp" title="Se agregó solo al terminar la pintura: confirmá el código antes de crear la orden">del pintado</span>':''}${!vinc[it.code]&&!it.hecho&&r.falta>0?' <span class="pill" title="No tiene listado de operaciones: se puede crear la orden igual (para productos que no pasan por taller), sin control de piezas. Si sí pasa por taller, tocá vincular.">no pasa por taller</span>':''}${it.desc?`<br><span class="note">${esc(it.desc)}</span>`:''}${o?`<br><span class="pill">${esc(o.numero)}</span>`:''}</td>
     <td class="n">${ed?`<input type="number" min="1" value="${it.cant}" data-plq="${esc(it.id)}" style="width:80px;text-align:right">`:nf(it.cant)}</td>
     <td class="n">${h?`<b class="${h>=it.cant?'good':''}">${nf(h)}</b>`:'<span class="note">0</span>'}</td>
     <td class="n">${ed?`<input type="number" min="1" value="${it.dot??''}" placeholder="1" data-pld="${esc(it.id)}" style="width:58px;text-align:right">`:it.dot?`<b>${nf(it.dot)}</b>`:'<span class="note">1</span>'}</td>
@@ -4422,6 +4425,7 @@ bind(B,L){const f=$('#plaF');if(f)f.onchange=async()=>{const x=f.files[0];f.valu
   const it=(l,id)=>l.items.find(i=>i.id===id);
   B.querySelectorAll('[data-plq]').forEach(e=>e.onchange=()=>{const v=parseInt(e.value,10);if(!(v>0)){toast('Cantidad inválida');return}this.mut(L.id,l=>it(l,e.dataset.plq).cant=v)});
   B.querySelectorAll('[data-pld]').forEach(e=>e.onchange=()=>this.mut(L.id,l=>it(l,e.dataset.pld).dot=+e.value>0?+e.value:null));
+  B.querySelectorAll('[data-plc]').forEach(e=>e.onchange=()=>{const v=e.value.trim().toUpperCase();if(!v){toast('Poné un código');e.value=(L.items||[]).find(i=>i.id===e.dataset.plc)?.code||'';return}this.mut(L.id,l=>{const x=it(l,e.dataset.plc);if(!x||x.code===v)return;x.code=v;x.std=null;x.desc=(typeof USM!=='undefined'&&USM.raw(v)?.[3])||''})});
   B.querySelectorAll('[data-plo]').forEach(e=>e.onchange=()=>{this.mut(L.id,l=>it(l,e.dataset.plo).obs=e.value.trim());/* la observación también queda guardada en la orden de armado, para verla aunque la orden se cierre */const oa=(L.items||[]).find(i=>i.id===e.dataset.plo)?.oarm;if(oa)S.db.collection('oarm').doc(oa).update({obs:e.value.trim()}).catch(()=>{})});
   B.querySelectorAll('[data-plh]').forEach(b=>b.onclick=()=>this.mut(L.id,l=>{const x=it(l,b.dataset.plh);x.hecho=!x.hecho;x.hechoTs=x.hecho?new Date().toISOString():null}));
   B.querySelectorAll('[data-plx]').forEach(b=>b.onclick=()=>{if(confirm('¿Quitar este renglón del plan?'))this.mut(L.id,l=>{l.items=l.items.filter(i=>i.id!==b.dataset.plx)})});
