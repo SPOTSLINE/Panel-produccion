@@ -1357,15 +1357,18 @@ function sugerir(){
     const F=fams[fam]=fams[fam]||{fam,falta:0,prom:0,dem:0,codes:[]};F.falta+=falta;F.prom+=prom;F.dem+=dem;F.codes.push({code:r.code,nombre:r.nombre,falta,prom})}
   // en curso: lo que falta terminar de órdenes abiertas, por pieza
   const enCurso={};
+  /* las piezas ya terminadas de una orden abierta siguen contando mientras la orden no se pueda armar (ej. OP con la horquilla hecha y el cabezal sin empezar): solo se descuenta lo que alcanza para juegos completos (desde 2026-12-03) */
+  const opCurso={};
   for(const o of S.ordenes){if(!abierta(o))continue;
+    const fr=o.lineas.map(l=>{const pr=S.prog.get(woKey(o.id,l.pieza,lastSeq(l)));return l.cant>0?Math.min(1,(pr?pr.qty:0)/l.cant):1});const ja=fr.length?Math.min(...fr):0;
     for(const l of o.lineas){const fam=o.tipo==='lote'?null:o.articulo;const k=l.codigo&&sh.has(l.codigo)&&P.consolidar?'C:'+l.codigo:(fam?fam+'|'+l.pieza:'C:'+l.codigo);
-      const pr=S.prog.get(woKey(o.id,l.pieza,lastSeq(l)));enCurso[k]=(enCurso[k]||0)+Math.max(0,l.cant-(pr?pr.qty:0))}}
+      const q=Math.max(0,Math.round(l.cant*(1-ja)));enCurso[k]=(enCurso[k]||0)+q;if(q>0)(opCurso[k]=opCurso[k]||new Set()).add(o.numero)}}
   const pz={};
   for(const F of Object.values(fams)){const dem=Math.ceil(F.dem);
     for(const p of prod[F.fam].piezas){const k=pzKey(F.fam,p,sh,P.consolidar);const X=pz[k]=pz[k]||{key:k,pieza:p.pieza,codigo:p.codigo,ops:p.ops,dem:0,dest:[],lote:k.startsWith('C:'),best:0};
       const q=dem*p.cant;X.dem+=q;X.dest.push({fam:F.fam,qty:q});if(q>X.best){X.best=q;X.ops=p.ops;X.pieza=p.pieza}}}
   for(const X of Object.values(pz))if(X.lote&&X.dest.length<2)X.lote=false;
-  for(const X of Object.values(pz)){X.stock=+stock[X.key]||0;X.curso=enCurso[X.key]||0;X.neto=Math.max(0,X.dem-X.stock-X.curso);
+  for(const X of Object.values(pz)){X.stock=+stock[X.key]||0;X.curso=enCurso[X.key]||0;X.opsCurso=[...(opCurso[X.key]||[])];X.neto=Math.max(0,X.dem-X.stock-X.curso);
     X.cant=X.neto>0?Math.ceil(X.neto/Math.max(1,P.redondeo))*Math.max(1,P.redondeo):0;X.sug=X.cant;{const ov=S.P.ajustes?.cant?.[X.key];if(ov!=null){X.cant=Math.max(0,+ov||0);X.ajustado=true}}
     X.hs={};for(const w of X.ops)if(w.seg)X.hs[w.tipo]=(X.hs[w.tipo]||0)+X.cant*w.seg/3600;X.sin=X.ops.filter(w=>!w.seg).length}
   const sug=[];
@@ -1460,7 +1463,7 @@ update(){if(!$('#fSug'))return;this.info();{const P0=params();const m={xCob:P0.c
    ${conAct.map(s=>{const on=this.sel.has(s.id);const op=this.open===s.id;const main=Object.entries(s.hs).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([t,h])=>`${esc(t)} ${nf(h,1)}`).join(', ');
      const piezasTxt=(s.tipo==='lote'?`${nf(s.lines[0].cant)} ${esc(s.pieza)}`:`${s.act.length} ${s.act.length===1?'pieza':'piezas'}`)+(s.lotes>1?` <span class="pill">${s.lotes} lotes</span>`:'')+(s.lines.some(X=>X&&X.ajustado)?' <span class="pill lamp">ajustado</span>':'');
      return `<tr class="click" data-open="${esc(s.id)}"><td onclick="event.stopPropagation()">${S.canPlan?`<input type="checkbox" data-sel="${esc(s.id)}" ${on?'checked':''} style="width:auto">`:''}</td>
-     <td><b>${esc(s.titulo)}</b> ${s.tipo==='lote'?`<span class="pill lamp">lote compartido, ${s.dest.length} artículos</span>`:''}${s.tipo==='articulo'&&s.compartidas.length&&P.consolidar?` <span class="note">+${s.compartidas.length} en lote</span>`:''}</td>
+     <td><b>${esc(s.titulo)}</b> ${s.tipo==='lote'?`<span class="pill lamp">lote compartido, ${s.dest.length} artículos</span>`:''}${s.tipo==='articulo'&&s.compartidas.length&&P.consolidar?` <span class="note">+${s.compartidas.length} en lote</span>`:''}${(()=>{const os=[...new Set([...s.lines,...(s.compartidas||[])].filter(Boolean).flatMap(X=>X.opsCurso||[]))];return os.length?` <span class="pill" title="Órdenes abiertas que ya cubren parte del faltante: se descuentan de lo que hay que fabricar">en curso: OP ${esc(os.slice(0,3).join(', '))}${os.length>3?'…':''}</span>`:''})()}</td>
      <td class="n">${nf(s.falta)}</td><td class="n">${piezasTxt}</td><td class="n">${nf(s.hsTot,1)}</td><td class="note">${main}</td></tr>
      ${op?`<tr><td></td><td colspan="5">${this.detalle(s)}</td></tr>`:''}`}).join('')}</table></div>
    ${cubiertas.length?`<p class="note" style="margin-top:12px">${cubiertas.length} artículos con faltante ya están cubiertos por órdenes en curso, stock en proceso o lotes compartidos: ${cubiertas.slice(0,12).map(s=>esc(s.titulo)).join(', ')}${cubiertas.length>12?'…':''}.</p>`:''}</section>`;
