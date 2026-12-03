@@ -566,14 +566,15 @@ mountForm(){const n=$('#nuevo');
   if(F){const f=S.M.productos?.items?.[F.art];if(f)document.querySelectorAll('#nPrev input[type=checkbox]').forEach(x=>{if(F.off.includes(f.piezas[+x.dataset.i]?.pieza))x.checked=false})}},
 preview(){const art=$('#nArt')?.value.trim();const c=+$('#nCant')?.value||0;const f=S.M.productos?.items?.[art];const box=$('#nPrev');if(!box)return;
   if(!f){box.innerHTML=art?'<p class="note">Ese artículo no está en el maestro.</p>':'';return}
-  let sin=0;const porTipo={};if(this._procArt!==art){this._proc={};this._procArt=art}const PR=this._proc;
+  let sin=0;const porTipo={};if(this._procArt!==art){this._proc={};this._procArt=art;this._offW=new Set()}const PR=this._proc;const OW=this._offW=this._offW||new Set();
   /* pieza con proceso alternativo en el listado: se elige con cuál sale esta orden */
   const opsDe=(p,i)=>PR[i]!=null&&p.alts?.[PR[i]]?p.alts[PR[i]].ops:p.ops;
-  const rows=f.piezas.map((p,i)=>{const q=c*p.cant;const OPS=opsDe(p,i);const hs=OPS.reduce((a,w)=>{if(!w.seg){sin++;return a}const h=q*w.seg/3600;porTipo[w.tipo]=(porTipo[w.tipo]||0)+h;return a+h},0);
-    return `<tr><td><input type="checkbox" data-i="${i}" checked style="width:auto"></td><td>${esc(p.pieza)}</td><td class="n">${p.cant}</td><td class="n">${nf(q)}</td><td>${p.alts?.length?`<select data-pr="${i}" style="width:auto;padding:4px 8px;margin:0 0 4px" title="Proceso con el que sale esta pieza en esta orden"><option value="">Proceso normal</option>${p.alts.map((a,ai)=>`<option value="${ai}" ${PR[i]===ai?'selected':''}>Alternativo: ${esc(a.nombre)}</option>`).join('')}</select><br>`:''}${OPS.map(w=>esc(w.op)).join(' › ')}${PR[i]!=null?' <span class="pill lamp">alternativo</span>':''}</td><td class="n">${nf(hs,1)}</td></tr>`}).join('');
+  const rows=f.piezas.map((p,i)=>{const q=c*p.cant;const OPS=opsDe(p,i);const hs=OPS.reduce((a,w,k)=>{if(OW.has(i+'|'+(PR[i]??'n')+'|'+k))return a;if(!w.seg){sin++;return a}const h=q*w.seg/3600;porTipo[w.tipo]=(porTipo[w.tipo]||0)+h;return a+h},0);
+    return `<tr><td><input type="checkbox" data-i="${i}" checked style="width:auto"></td><td>${esc(p.pieza)}</td><td class="n">${p.cant}</td><td class="n">${nf(q)}</td><td>${p.alts?.length?`<select data-pr="${i}" style="width:auto;padding:4px 8px;margin:0 0 4px" title="Proceso con el que sale esta pieza en esta orden"><option value="">Proceso normal</option>${p.alts.map((a,ai)=>`<option value="${ai}" ${PR[i]===ai?'selected':''}>Alternativo: ${esc(a.nombre)}</option>`).join('')}</select><br>`:''}${OPS.map((w,k)=>{const kk=i+'|'+(PR[i]??'n')+'|'+k;const off=OW.has(kk);return `<span class="pill ${off?'':'ok'}" data-ow="${esc(kk)}" role="button" tabindex="0" style="cursor:pointer;${off?'text-decoration:line-through;opacity:.55':''}" title="${off?'No va en esta orden. Tocá para volver a ponerlo':'Tocá para sacar este paso de la orden (ya adelantado o hecho fuera de orden)'}">${esc(w.op)}</span>`}).join(' › ')}${PR[i]!=null?' <span class="pill lamp">alternativo</span>':''}</td><td class="n">${nf(hs,1)}</td></tr>`}).join('');
   box.innerHTML=`<div class="pzh" style="align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0">Piezas que se van a fabricar</h3>${S.puedeMaestro?`<button class="btn sec sm" id="nEdBom">Editar listado de operaciones de ${esc(art)}</button>`:''}</div><div class="tw"><table><tr><th></th><th>Pieza</th><th class="n">x art.</th><th class="n">Total</th><th>Ruta</th><th class="n">Hs std</th></tr>${rows}</table></div>
-  <p class="note">${Object.entries(porTipo).map(([t,h])=>`${esc(tipoNombre(t))} ${nf(h,1)} h`).join(', ')}${sin?`. <span class="poor">${sin} pasos sin tiempo estándar: no suman carga.</span>`:''}</p>`;
+  <p class="note">Tocá un paso de la ruta para sacarlo de esta orden (si ya está adelantado o se hizo fuera de orden). ${Object.entries(porTipo).map(([t,h])=>`${esc(tipoNombre(t))} ${nf(h,1)} h`).join(', ')}${sin?`. <span class="poor">${sin} pasos sin tiempo estándar: no suman carga.</span>`:''}</p>`;
   const eb=$('#nEdBom');if(eb)eb.onclick=()=>this.irBom(art);
+  box.querySelectorAll('[data-ow]').forEach(x=>x.onclick=()=>{const k=x.dataset.ow;OW.has(k)?OW.delete(k):OW.add(k);const off=[...box.querySelectorAll('input[type=checkbox]')].filter(y=>!y.checked).map(y=>y.dataset.i);this.preview();off.forEach(i=>{const y=box.querySelector(`input[data-i="${i}"]`);if(y)y.checked=false})});
   box.querySelectorAll('[data-pr]').forEach(x=>x.onchange=()=>{const off=[...box.querySelectorAll('input[type=checkbox]')].filter(y=>!y.checked).map(y=>y.dataset.i);PR[+x.dataset.pr]=x.value===''?null:+x.value;this.preview();off.forEach(i=>{const y=box.querySelector(`input[data-i="${i}"]`);if(y)y.checked=false})})},
 irBom(art){if(BOM.dirty&&!confirm('Hay cambios sin guardar en otro listado de operaciones. ¿Descartarlos?'))return;
   const v=id=>$('#'+id)?.value??'';const off=[...document.querySelectorAll('#nPrev input[type=checkbox]')].filter(x=>!x.checked).map(x=>S.M.productos.items[art].piezas[+x.dataset.i]?.pieza).filter(Boolean);
@@ -591,11 +592,11 @@ async lanzar(){const err=$('#nErr');const art=$('#nArt').value.trim();const c=pa
   const id='op-'+num.replace(/[^A-Za-z0-9_-]/g,'-');
   if(S.ordenes.some(o=>o.id===id)){err.textContent='Ya existe una orden con ese número.';return}
   const PR=this._procArt===art?this._proc||{}:{};
-  const lineas=idx.map(i=>{const p=f.piezas[i];const a=PR[i]!=null?p.alts?.[PR[i]]:null;const L={pieza:p.pieza,codigo:p.codigo||null,cant_x_art:p.cant,cant:c*p.cant,ops:(a?a.ops:p.ops).map((w,k)=>a?{...w,seq:k+1}:{...w})};
-    if(a)L.proceso={alt:true,nombre:a.nombre,motivo:'Elegido al lanzar la orden',ts:new Date().toISOString(),por:S.perfil?.nombre||null};return L});
-  const doc={numero:num,articulo:art,cantidad:c,fecha_req:fecha,prioridad:$('#nPri').value,notas:$('#nNotas').value.trim(),estado:'lanzada',creada:new Date().toISOString(),creada_por:S.uid||null,lineas,modelo_odoo:'mrp.production'};
+  const lineas=idx.map(i=>{const p=f.piezas[i];const a=PR[i]!=null?p.alts?.[PR[i]]:null;const L={pieza:p.pieza,codigo:p.codigo||null,cant_x_art:p.cant,cant:c*p.cant,ops:[]};const OW=this._procArt===art?this._offW||new Set():new Set();(a?a.ops:p.ops).forEach((w,k)=>{const x=a?{...w,seq:k+1}:{...w};if(OW.has(i+'|'+(PR[i]??'n')+'|'+k))(L.ops_omitidas=L.ops_omitidas||[]).push(x);else L.ops.push(x)});
+    if(a)L.proceso={alt:true,nombre:a.nombre,motivo:'Elegido al lanzar la orden',ts:new Date().toISOString(),por:S.perfil?.nombre||null};return L}).filter(L=>L.ops.length);if(!lineas.length){err.textContent='Sacaste todos los pasos: no queda nada para fabricar.';return}
+  const doc={numero:num,articulo:art,cantidad:c,fecha_req:fecha,prioridad:$('#nPri').value,notas:($('#nNotas').value.trim()+omTxt(lineas)).trim(),estado:'lanzada',creada:new Date().toISOString(),creada_por:S.uid||null,lineas,modelo_odoo:'mrp.production'};
   if(busy('#nGo'))return;
-  try{await S.db.collection('ordenes').doc(id).set(doc);toast('Orden '+num+' lanzada');this._proc={};this.mountForm();/* apenas se lanza, se abre para imprimir sus órdenes de trabajo */setTimeout(()=>{try{elegirOTs([S.ordenes.find(o=>o.id===id)||{id,...doc}])}catch(e){console.error(e)}},150)}
+  try{await S.db.collection('ordenes').doc(id).set(doc);toast('Orden '+num+' lanzada');this._proc={};this._offW=new Set();this.mountForm();/* apenas se lanza, se abre para imprimir sus órdenes de trabajo */setTimeout(()=>{try{elegirOTs([S.ordenes.find(o=>o.id===id)||{id,...doc}])}catch(e){console.error(e)}},150)}
   catch(e){err.textContent=e?.code==='invalid_argument'?'No tenés permiso para lanzar órdenes.':'No se pudo guardar. Probá de nuevo.'}
   finally{done('#nGo')}},
 update(){const L=$('#lista');if(!L)return;const flt=$('#flt').value;const tp=$('#fltT')?.value||'';
@@ -1505,18 +1506,18 @@ async saveStock(key,val){const v=Math.max(0,parseInt(val,10)||0);const s=JSON.pa
   try{await S.db.doc('planificacion/stock').set(s);toast('Stock en proceso actualizado')}catch(e){toast('No se pudo guardar')}},
 async lanzar(){const P=params();const R=this.R;const list=R.sug.filter(s=>this.sel.has(s.id)&&s.lines.some(X=>X.cant>0));if(!list.length){toast('Marcá al menos una orden sugerida con cantidad a fabricar');return}if(busy('#sGoL'))return;
   const total=list.reduce((a,s)=>a+s.lotes,0);
-  if(!confirm(`Se van a lanzar ${total} órdenes con fecha requerida ${fmtD(addDays(today(),P.plazo))}. ¿Continuar?`)){done('#sGoL');return}
+  const offP=await elegirPasosLanzar(list.map(s=>({id:s.id,titulo:(s.tipo==='lote'?'LOTE '+(s.lines.find(X=>X.cant>0)?.codigo||''):s.titulo)+(s.lotes>1?' · '+s.lotes+' lotes':''),lines:s.lines.filter(X=>X.cant>0)})),`Lanzar ${total} ${total===1?'orden':'órdenes'} · fecha requerida ${fmtD(addDays(today(),P.plazo))}`,`Lanzar ${total}`);if(!offP){done('#sGoL');return}
   const hechas=[];const red=Math.max(1,P.redondeo);const AJ=S.P.ajustes||{};
   try{let n=0;for(const s of list){const act=s.lines.filter(X=>X.cant>0);
     const aprev={cant:{},lotes:{}};for(const X of s.lines)if(AJ.cant&&X.key in AJ.cant)aprev.cant[X.key]=AJ.cant[X.key];if(AJ.lotes&&s.id in AJ.lotes)aprev.lotes[s.id]=AJ.lotes[s.id];const tieneAj=Object.keys(aprev.cant).length||Object.keys(aprev.lotes).length;
     for(let li=0;li<s.lotes;li++){
       const lineas=act.map(X=>{let q;if(s.lotes===1)q=X.cant;else{const part=Math.ceil(X.cant/s.lotes/red)*red;q=li<s.lotes-1?Math.min(part,Math.max(0,X.cant-part*li)):Math.max(0,X.cant-part*(s.lotes-1))}
-        return {pieza:X.pieza,codigo:X.codigo||null,cant:q,necesidad:X.dem,ops:X.ops.map(w=>({...w}))}}).filter(l=>l.cant>0);
+        const sp=sinPasos(X.ops,offP,s.id+'|'+X.key);return {pieza:X.pieza,codigo:X.codigo||null,cant:q,necesidad:X.dem,ops:sp.keep,...(sp.om.length?{ops_omitidas:sp.om}:{})}}).filter(l=>l.cant>0&&l.ops.length);
       if(!lineas.length)continue;
       const num=await nextNumero(n++);const id='op-'+num;const lt=s.lotes>1?` Lote ${li+1} de ${s.lotes}.`:'';
       const artCant=s.tipo==='lote'?lineas[0].cant:Math.round(Math.max(...lineas.map(l=>{const p=S.M.productos.items[s.titulo]?.piezas.find(p=>p.pieza===l.pieza);return l.cant/(p?.cant||1)})));
       const doc={numero:num,articulo:s.tipo==='lote'?'LOTE '+act[0].codigo:s.titulo,tipo:s.tipo,cantidad:artCant,fecha_req:addDays(today(),P.plazo),prioridad:'normal',
-        notas:(s.tipo==='lote'?'Destinos: '+s.dest.map(d=>d.fam+' '+d.qty).join(', '):'Pendiente: '+s.codes.map(c=>c.code+' '+c.falta).join(', ')+(s.compartidas.length&&P.consolidar?'. En lote compartido: '+s.compartidas.map(X=>X.pieza+' ('+X.codigo+')').join(', '):''))+'.'+lt,
+        notas:(s.tipo==='lote'?'Destinos: '+s.dest.map(d=>d.fam+' '+d.qty).join(', '):'Pendiente: '+s.codes.map(c=>c.code+' '+c.falta).join(', ')+(s.compartidas.length&&P.consolidar?'. En lote compartido: '+s.compartidas.map(X=>X.pieza+' ('+X.codigo+')').join(', '):''))+'.'+lt+omTxt(lineas),
         lote:s.lotes>1?{n:li+1,de:s.lotes}:null,destinos:s.dest||null,ajuste_previo:tieneAj?aprev:null,origen:'pendiente',pendiente_importado:S.P.pendiente?.importado||null,estado:'lanzada',creada:new Date().toISOString(),creada_por:S.uid||null,lineas,modelo_odoo:'mrp.production'};
       await S.db.collection('ordenes').doc(id).set(doc);hechas.push({id,...doc})}}
     await this.saveAjuste(a=>{for(const s of list){for(const X of s.lines)delete a.cant[X.key];delete a.lotes[s.id]}});
@@ -1632,6 +1633,20 @@ function descargarPiezas(G,fmt){if(!window.jspdf){toast('No se pudo cargar el ge
 function agruparPorPieza(L){const m=new Map();for(const x of L){const k=x.o.id+'|'+x.li;if(!m.has(k))m.set(k,{o:x.o,l:x.l,li:x.li,items:[]});m.get(k).items.push(x)}return [...m.values()]}
 
 /* selector de órdenes de trabajo */
+/* pasos de la ruta que no van en la orden (ya adelantados o hechos fuera de orden): se destildan antes de lanzar (desde 2026-12-03) */
+function elegirPasosLanzar(G,titulo,boton){return new Promise(res=>{const m=document.createElement('div');m.className='modal';
+  m.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="Pasos de la orden"><div class="pzh" style="align-items:center"><h2 style="margin:0">${esc(titulo)}</h2><button class="btn link" data-x>Cancelar</button></div>
+   <p class="note" style="margin:8px 0">Destildá los pasos que no van en la orden (por ejemplo, si ya están adelantados o se hicieron fuera de orden). Si destildás todos los pasos de una pieza, esa pieza no entra.</p>
+   <div class="row" style="gap:6px;margin:0 0 8px"><button class="btn sec sm" data-lm="1">Marcar todo</button><button class="btn sec sm" data-lm="0">Desmarcar todo</button></div>
+   <div class="dlgb">${G.map(g=>`<div class="ogh">${esc(g.titulo)}</div>`+g.lines.map(X=>X.ops.map(w=>`<label class="orow"><input type="checkbox" checked style="width:auto" data-lp="${esc(g.id+'|'+X.key+'|'+w.seq)}"><span class="t">paso ${esc(w.seq)}</span><span><b>${esc(tipoNombre(w.tipo))}</b> ${esc(w.op)}, ${esc(X.pieza)}</span><span class="n">${nf(X.cant)} pz</span><span></span></label>`).join('')).join('')).join('')}</div>
+   <div class="pzh" style="align-items:center;margin-top:12px"><span class="note" id="lpCnt"></span><span class="row" style="gap:8px"><button class="btn sec" data-x>Cancelar</button><button class="btn" id="lpGo">${esc(boton)}</button></span></div></div>`;
+  document.body.appendChild(m);let fin=false;const close=v=>{if(fin)return;fin=true;m.remove();document.removeEventListener('keydown',esc_);res(v)};const esc_=e=>{if(e.key==='Escape')close(null)};document.addEventListener('keydown',esc_);
+  const cnt=()=>{const n=m.querySelectorAll('[data-lp]:not(:checked)').length;m.querySelector('#lpCnt').textContent=n?`${n} ${n===1?'paso destildado: no va en la orden':'pasos destildados: no van en la orden'}`:'Todos los pasos incluidos'};cnt();
+  m.querySelectorAll('[data-lp]').forEach(c=>c.onchange=cnt);m.querySelectorAll('[data-lm]').forEach(b=>b.onclick=()=>{m.querySelectorAll('[data-lp]').forEach(c=>c.checked=b.dataset.lm==='1');cnt()});
+  m.onclick=e=>{if(e.target===m||e.target.hasAttribute('data-x'))close(null)};
+  m.querySelector('#lpGo').onclick=()=>close(new Set([...m.querySelectorAll('[data-lp]:not(:checked)')].map(c=>c.dataset.lp)))})}
+function sinPasos(ops,off,pref){const keep=[],om=[];for(const w of ops||[])(off&&off.has(pref+'|'+w.seq)?om:keep).push({...w});return {keep,om}}
+function omTxt(lineas){const t=(lineas||[]).filter(l=>l.ops_omitidas?.length).map(l=>l.pieza+': '+l.ops_omitidas.map(w=>w.op).join(', '));return t.length?' Pasos no incluidos al lanzar: '+t.join('; ')+'.':''}
 function elegirOTs(os,tipo){
   const L=otsDe(os);if(!L.length){toast('No hay órdenes de trabajo para imprimir');return}
   const sel=new Set(L.filter(x=>(!tipo||x.w.tipo===tipo)&&x.hecho<x.l.cant).map(x=>x.num));
@@ -5247,7 +5262,7 @@ async function recalcRegistrosOP(oid,lineas){const docs=new Set();for(const p of
     if((it.seg_std??null)!==seg){it.seg_std=seg;it.std_min=seg?(+it.qty||0)*seg/60:null;n++}}});return n}
 async function aplicarTiemposOPs(L){let r=0;for(const x of L){await S.db.collection('ordenes').doc(x.o.id).update({lineas:x.lineas,tiempos_actualizados:new Date().toISOString()});r+=await recalcRegistrosOP(x.o.id,x.lineas)}return r}
 async function actualizarRutaOP(o){const cambios=[];const lineas=JSON.parse(JSON.stringify(o.lineas));let conAvance=false;
-  lineas.forEach(l=>{const p0=opsMaestroLinea(o,l);if(!p0)return;const p={ops:p0};const nuevo=p.ops.map(w=>({seq:w.seq,op:w.op,tipo:w.tipo,seg:w.seg??null}));const viejo=l.ops.map(w=>({seq:w.seq,op:w.op,tipo:w.tipo,seg:w.seg??null}));
+  lineas.forEach(l=>{const p0=opsMaestroLinea(o,l);if(!p0)return;const p={ops:p0};const nuevo=p.ops.filter(w=>!(l.ops_omitidas||[]).some(x=>x.op===w.op&&x.tipo===w.tipo)).map(w=>({seq:w.seq,op:w.op,tipo:w.tipo,seg:w.seg??null}));const viejo=l.ops.map(w=>({seq:w.seq,op:w.op,tipo:w.tipo,seg:w.seg??null}));
     if(JSON.stringify(nuevo)!==JSON.stringify(viejo)){cambios.push(l.pieza);if(l.ops.some(w=>S.prog.get(woKey(o.id,l.pieza,w.seq))))conAvance=true;l.ops=nuevo}});
   if(!cambios.length){toast('La OP ya tiene la ruta actual del listado de operaciones');return}
   if(!confirm(`Actualizar la ruta de ${cambios.join(', ')} en la OP ${o.numero} con el listado de operaciones actual?${conAvance?'\n\nOjo: esta OP ya tiene producción cargada. Lo registrado queda asociado al número de paso; si cambió el orden de las operaciones, revisá el avance.':''}`))return;
