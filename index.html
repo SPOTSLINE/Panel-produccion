@@ -4120,7 +4120,9 @@ const STDS={q:{},f:{},
 
 function personalArmadoHoy(){const base=personalDeArea('armado');const ids=new Set(base.map(p=>p.id));const extra=new Set();for(const t of LINA.tareas())for(const p of t.personas||[])extra.add(p);for(const ids2 of Object.values(dot().mesas||{}))for(const p of ids2||[])extra.add(p);
   for(const e of entArm())if(e.fecha===today())for(const p of e.personas||[])extra.add(p);const P=[...base];for(const id of extra)if(!ids.has(id)){const p=persObj(id);if(p&&p.activo!==false){P.push({...p,_fuera:true})}}return P}
-function entArm(){const out=[];for(const p of S.arm||[])for(const it of (p.items||[]))out.push({...it,_doc:p.id,fecha:p.fecha});return out}
+/* retrabajos (ej. Mesa 2 el 04/12/2026: productos mal embolsados que ya se contaron en su momento): el día y la mesa se marcan en gratificacion.dias[f].sinPremioMesas (o el registro con retrabajo:true). No cuentan como armado en ningún lado (premio, avance de órdenes, consumo de pintado, eficiencia); quedan en los registros como retrabajo. */
+function esRetrabajoArm(e){return e.tipo==='armado'&&(!!e.retrabajo||!!e.sinPremio||(((S.P.gratificacion||{}).dias||{})[e.fecha]?.sinPremioMesas||[]).includes(e.mesa))}
+function entArm(){const out=[];for(const p of S.arm||[])for(const it of (p.items||[])){const e={...it,_doc:p.id,fecha:p.fecha};if(esRetrabajoArm(e)){e.tipo='retrabajo';e.qtyRetrabajo=+e.qty||0;e.consumo=[];e.motivoTxt='Retrabajo ('+nf(+e.qty||0)+' u): no cuenta como armado'}out.push(e)}return out}
 let wqA=Promise.resolve();
 function writeArm(fecha,mut){wqA=wqA.then(async()=>{const id=fecha+'_'+uidShort();const cur=(S.arm||[]).find(p=>p.id===id);const items=cur?JSON.parse(JSON.stringify(cur.items||[])):[];mut(items);await S.db.collection('armado').doc(id).set({fecha,items,actualizado:new Date().toISOString()})});return wqA}
 function mutarArm(docId,mut){wqA=wqA.then(async()=>{const cur=(S.arm||[]).find(p=>p.id===docId);if(!cur)throw 0;const {id,...rest}=cur;const items=JSON.parse(JSON.stringify(rest.items||[]));mut(items);await S.db.collection('armado').doc(docId).set({...rest,items,actualizado:new Date().toISOString()})});return wqA}
