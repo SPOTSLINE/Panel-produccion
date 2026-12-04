@@ -2674,8 +2674,10 @@ function crearOrdenOperario(yo){const per=persObj(yo);if(!per?.creaOrd){toast('N
     if(!confirm(`Crear la OP ${num} de ${art}:\n\n${lineas.map(l=>'- '+l.pieza+': '+nf(l.cant)+' piezas').join('\n')}\n\n¿Confirmás?`))return;
     const doc={numero:num,articulo:art,cantidad,fecha_req:today(),prioridad:'normal',notas:`Creada desde el celular por ${per.nombre}${obs?': '+obs:''}`,estado:'lanzada',creada:new Date().toISOString(),creada_por:S.uid||null,creada_por_op:yo,creada_por_nombre:per.nombre,origen:'operario',lineas,modelo_odoo:'mrp.production'};
     if(busy('#coGo'))return;try{await S.db.collection('ordenes').doc(id).set(doc);box.remove();toast('Orden '+num+' creada');location.hash='ot/p/'+encodeURIComponent(id)+'/0'}catch(e){E.textContent='No se pudo guardar. Revisá la conexión.'}finally{done('#coGo')}}}
+/* dos máquinas a la vez (ej. torno 1 y 2 con el mismo operario) aunque entre por la lista o por la hoja por pieza (desde 2026-12-04) */
+var OT_OTRA=null;
 V.ot={keys:[],
-mount(sel,rest){{const po=portalOpVigente();if(po&&!sel&&['mant','expedicion'].includes(VISTA_AREA(po.area))){location.hash=VISTA_AREA(po.area);return}}document.body.classList.add('solo');this.pz=null;this.otra=null;this.prep=sel==='prep';if(this.prep){this.keys=[];this.render();return}if(sel==='p'&&rest&&rest.length>=2){this.pz=[decodeURIComponent(rest[0]),rest[1]];this.keys=[];this.render();return}if(sel==='g'&&rest&&rest[0])this.keys=rest[0].split('~').map(kParse);else if(sel)this.keys=[[decodeURIComponent(sel),...(rest||[])]];else this.keys=[];this.render()},
+mount(sel,rest){{const po=portalOpVigente();if(po&&!sel&&['mant','expedicion'].includes(VISTA_AREA(po.area))){location.hash=VISTA_AREA(po.area);return}}document.body.classList.add('solo');this.pz=null;this.otra=OT_OTRA;OT_OTRA=null;this.prep=sel==='prep';if(this.prep){this.keys=[];this.render();return}if(sel==='p'&&rest&&rest.length>=2){this.pz=[decodeURIComponent(rest[0]),rest[1]];this.keys=[];this.render();return}if(sel==='g'&&rest&&rest[0])this.keys=rest[0].split('~').map(kParse);else if(sel)this.keys=[[decodeURIComponent(sel),...(rest||[])]];else this.keys=[];this.render()},
 unmount(){document.body.classList.remove('solo')},
 ctxs(keys){return (keys||this.keys).map(k=>({k,c:ctxKey(k)}))},
 yo(){const po=portalOpVigente();if(po)return po.op;const id=lsGet('yo');const p=(S.M.personal?.items||[]).find(p=>p.id===id&&p.activo!==false);if(!p)return '';if(cfgOp().pedirClave&&(!p.pinq||lsGet('yoh')!==p.pinq))return '';return id},
@@ -2700,12 +2702,12 @@ render(){const M=$('#main');if(!M)return;{const dg=this.diag();if(dg){M.innerHTM
   const MM=A.map(c=>c&&c.yo===yo?c:null);const abiertas=[0,1].filter(i=>MM[i]);
   let sl=this.keys.length?MM.findIndex(c=>c&&this.mismo(c)):MM.findIndex(c=>c&&!(c.keys||[]).length);
   if(sl<0&&this.otra!=null&&!MM[this.otra])sl=this.otra;
-  if(sl<0&&abiertas.length){const tt=c=>esc(c.titulo||motivo(c.motivo)?.nombre||'Tarea');const puede=this.keys.length&&abiertas.length===1&&!this.pz;
+  if(sl<0&&abiertas.length){const tt=c=>esc(c.titulo||motivo(c.motivo)?.nombre||'Tarea');const puede=abiertas.length===1;
     M.innerHTML=`<div class="op1">${head}<div class="opcard warn"><h2>${abiertas.length>1?'Tenés dos tareas sin terminar':'Tenés una tarea sin terminar'}</h2>${abiertas.map(i=>{const c=MM[i];return `<div style="margin:10px 0 4px"><p style="margin:0 0 6px">${tt(c)}${c.maq?` en <b>${esc(c.maq)}</b>`:''}, desde las <b>${esc(c.ini)}</b>.</p><button class="opbig" data-ir="${i}">Ir a terminarla</button><button class="btn link" data-desc="${i}" style="margin-top:4px">Descartarla</button></div>`}).join('')}
-     ${puede?`<button class="opbig sec" id="oOtra" style="margin-top:10px">Empezar esta también (otra máquina a la vez)</button><p class="note" style="margin:6px 0 0">Para cuando manejás dos máquinas al mismo tiempo. El tiempo se reparte entre las dos tareas.</p>`:''}</div></div>`;this.bindHead();
+     ${puede?`<button class="opbig sec" id="oOtra" style="margin-top:10px">${this.keys.length?'Empezar esta también (otra máquina a la vez)':'Empezar otra tarea a la vez (otra máquina)'}</button><p class="note" style="margin:6px 0 0">Para cuando manejás dos máquinas al mismo tiempo. El tiempo se reparte entre las dos tareas.</p>`:''}</div></div>`;this.bindHead();
     M.querySelectorAll('[data-ir]').forEach(b=>b.onclick=()=>this.goKeys(MM[+b.dataset.ir].keys||[]));
     M.querySelectorAll('[data-desc]').forEach(b=>b.onclick=()=>{if(confirm('¿Descartar la tarea sin guardar?')){CUR.set(null,+b.dataset.desc);this.render()}});
-    const bo=$('#oOtra');if(bo)bo.onclick=()=>{this.otra=abiertas[0]?0:1;this.render()};return}
+    const bo=$('#oOtra');if(bo)bo.onclick=()=>{this.otra=abiertas[0]?0:1;/* sin QR de una operación (lista u hoja por pieza): se recuerda al elegir la operación */if(!this.keys.length)OT_OTRA=this.otra;this.render()};return}
   if(sl<0)sl=MM[0]&&!MM[1]?1:0;CUR.slot=sl;const mio=MM[sl];const otraT=MM[1-sl];
   const otraTxt=otraT?`<div class="opcard" style="padding:10px 14px"><span class="note">Otra tarea en curso: <b>${esc(otraT.titulo||motivo(otraT.motivo)?.nombre||'Tarea')}</b>${otraT.maq?' en <b>'+esc(otraT.maq)+'</b>':''}, desde las ${esc(otraT.ini)}.</span> <button class="btn link" id="oOtraIr">Ir a esa</button></div>`:'';
   const bindOtra=()=>{const b=$('#oOtraIr');if(b)b.onclick=()=>{if((otraT.keys||[]).length)this.goKeys(otraT.keys);else{this.otra=null;this.goKeys([]);this.keys=[];this.render()}}};
