@@ -3004,7 +3004,9 @@ const GR={
    const arr=+((this.dias()[f]||{}).arrastreUS)||0;if(arr>0)pm+=arr*c.minUS/c.objEf*Math.min(1,this.prodMin(t,c)/J);if(xnet>0&&xh>0&&t>fin){const X=xh*60;pm+=xnet*Math.min(1,(t-fin)/X)}return pm},
  obj(pm,c){return c.objEf*pm/c.minUS},piso(pm,c){return c.pisoEf*pm/c.minUS},
  std(code){return USM.std(code)},
- lotes(f,c){c=c||this.c();const A=entArm().filter(e=>e.tipo==='armado'&&e.fecha===f).map(e=>{const st=this.std(String(e.code||'').toUpperCase());const q=+e.qty||0;
+ /* registros que no suman al premio: retrabajos (ej. Mesa 2 el 04/12/2026, productos mal embolsados). Por día y mesa: gratificacion.dias[f].sinPremioMesas; por registro: e.sinPremio */
+ sinPremio(e){return !!e.sinPremio||((this.dias()[e.fecha]||{}).sinPremioMesas||[]).includes(e.mesa)},
+ lotes(f,c){c=c||this.c();const A=entArm().filter(e=>e.tipo==='armado'&&e.fecha===f&&!this.sinPremio(e)).map(e=>{const st=this.std(String(e.code||'').toUpperCase());const q=+e.qty||0;
    return {code:e.code,qty:q,min:toMin(e.fin)??toMin(e.ini)??0,us:st?q*(st[0]+st[1]+st[2])/c.minUS:0,sin:!st}});
    /* piezas que salen de pintura ya armadas: suman con las unidades spot de su código */
    for(const e of entPint())if(e.fecha===f&&e.tipo==='tanda'){const code=PLP.armadaDeTanda(e);if(!code)continue;const st=this.std(String(code).toUpperCase());const q=+e.ok||0;A.push({code,qty:q,min:toMin(e.fin)??toMin(e.ini)??0,us:st?q*(st[0]+st[1]+st[2])/c.minUS:0,sin:!st,pint:true})}
@@ -3042,7 +3044,7 @@ const GR={
    return `<div class="panel grs" data-grgo data-vis="planta.franja_objetivo" role="button" tabindex="0" style="cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 22px;align-items:baseline;padding:10px 16px;text-decoration:none;color:inherit">
     <b>Objetivo</b><span class="note">semana ${this.sem(R.W.ws)}</span>
     <span>Semana: <b>${pct1(R.W.ef)}</b> <span class="note">de eficiencia · el premio se define el miércoles al cierre, arriba de ${pct1(R.c.objEf)}</span></span>
-    <span>Hoy: <b>${nf(R.usHoy)}</b> US <span class="note">de ${nf(R.objDay)}${(+((this.dias()[R.hoy]||{}).arrastreUS)||0)>0?` (incluye +${nf((this.dias()[R.hoy]||{}).arrastreUS)} que faltaron la semana pasada)`:''}</span> · <b class="${R.L.length?(R.diff>=0?'good':'poor'):''}">${R.L.length?(R.diff>=0?'+':'−')+nf(Math.abs(R.diff))+' US '+(R.diff>=0?'adelantados':'atrasados'):'sin armado registrado todavía'}</b></span>
+    <span>Hoy: <b>${nf(R.usHoy)}</b> US${((this.dias()[R.hoy]||{}).sinPremioMesas||[]).length?` <span class="pill lamp" title="${esc((this.dias()[R.hoy]||{}).sinPremioMotivo||'Retrabajo')}">no suma: ${esc(this.dias()[R.hoy].sinPremioMesas.join(', '))}</span>`:''} <span class="note">de ${nf(R.objDay)}${(+((this.dias()[R.hoy]||{}).arrastreUS)||0)>0?` (incluye +${nf((this.dias()[R.hoy]||{}).arrastreUS)} que faltaron la semana pasada)`:''}</span> · <b class="${R.L.length?(R.diff>=0?'good':'poor'):''}">${R.L.length?(R.diff>=0?'+':'−')+nf(Math.abs(R.diff))+' US '+(R.diff>=0?'adelantados':'atrasados'):'sin armado registrado todavía'}</b></span>
     <span class="note" style="margin-left:auto">ver detalle ›</span></div>`},
  /* umbral de hoy según el avance de la semana (mismo criterio que el reporte): lo que falta ÷ días que quedan, incluido hoy */
  avance(R){const c=R.c,rows=R.W.rows||[];const hoyR=rows.find(r=>r.hoy);if(!hoyR||!R.objDay)return {k1:1,k2:1,meta:R.objDay,meta2:R.topeDay};
