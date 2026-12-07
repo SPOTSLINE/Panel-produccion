@@ -2479,7 +2479,7 @@ autoMaq(){if(!S.canPlan||!this.d)return;const f=this.f;const C=new Set((S.M.cent
   let n=0;for(const p of this.gente(f)){if(areaDe(p.id,f)!=='taller')continue;const x=this.d.items[p.id];if(x&&(x.aus||(x.maq||[]).some(Boolean)))continue;const h=S.horas?estadoHoras(p.id,f):null;if(h&&h.aus)continue;
     let ms=[...new Set(A.filter(a=>a.yo===p.id&&C.has(a.maq)).map(a=>a.maq))];let src=ms.length?'ahora en '+ms.join(' y '):'';if(!ms.length&&last[p.id]){ms=[last[p.id].m];src='último registro '+fmtD(last[p.id].f)}if(!ms.length)continue;
     const y=this.it(p.id);y.maq=[ms[0]||'',ms[1]||''];y.auto=src;n++}
-  /* y en el plan del día por persona, la orden que está haciendo (y las de la misma cama), por lo que falta; si no está trabajando, la de su último registro si sigue pendiente. Solo a quien todavía no tiene tareas ese día. */
+  /* y en el plan del día por persona, la orden que está haciendo (y las de la misma cama), por lo que falta; si no está trabajando, la de su último registro si sigue pendiente. Solo a quien todavía no tiene tareas ese día (publicado 07/12). */
   let nt=0;const lastE={};for(const e of entries())if(e.tipo==='prod'&&e.operario&&e.op_id&&e.fecha>=d0&&e.fecha<=today()){const t=e.fecha+' '+(e.fin||e.ini||'');if(!lastE[e.operario]||t>lastE[e.operario].t)lastE[e.operario]={t,k:e.op_id+'|'+e.pieza+'|'+e.seq}}
   const usado={};for(const v of Object.values(this.d.items))if(!v.aus)for(const z of v.tareas||[])usado[z.ord]=(usado[z.ord]||0)+(+z.qty||0);
   for(const p of this.gente(f)){if(areaDe(p.id,f)!=='taller')continue;const x=this.d.items[p.id];if(!x||x.aus||(x.tareas||[]).length)continue;const ms=(x.maq||[]).filter(m=>C.has(m));if(!ms.length)continue;const tipos=new Set(ms.map(centroTipo));
