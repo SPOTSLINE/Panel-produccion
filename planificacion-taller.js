@@ -22,19 +22,22 @@
 
     ASG.tareas=function(pid){var x=this.it(pid);x.tareas=x.tareas||[];return x.tareas};
     ASG.planOtros=function(key,pid,idx){var s=0;for(var k in this.d.items){var t=this.d.items[k].tareas||[];if(this.d.items[k].aus)continue;t.forEach(function(z,i){if(z.ord===key&&!(k===pid&&i===idx))s+=+z.qty||0})}return s};
-    ASG.calc=function(pid){var x=this.d.items[pid]||{};var T=x.tareas||[];var disp=JOR+(+x.hx||0)*60-(x.hx>0?25:0);var t=INI,used=0;
-      var rows=T.map(function(z){var seg=+z.seg||0;var min=seg*(+z.qty||0)/60;var a=t;t=fin(t,min);used+=min;return {z:z,min:min,ini:a,fin:t}});
-      return {rows:rows,used:used,disp:disp}};
+    /* dos máquinas a la vez (ej. TO1 + TO2 con el mismo operario, desde 2026-12-07): las tareas se reparten entre las dos y corren en paralelo. Cada tarea va a la máquina de su tipo; si las dos sirven, a la que se libera primero. */
+    ASG.lanes=function(pid){var self=this;var x=this.d.items[pid]||{};var ms=(x.maq||[]).filter(function(m){return m&&!self.esSec(m)});var T=x.tareas||[];if(ms.length<2)return {n:1,ms:ms,of:T.map(function(){return 0})};
+      var tot=[0,0];var of=T.map(function(z){var w=wo(z.ord).w;var tp=w&&w.tipo;var c=[0,1].filter(function(i){return !tp||centroTipo(ms[i])===tp});if(!c.length)c=[0,1];var l=c.length===1?c[0]:(tot[0]<=tot[1]?0:1);tot[l]+=(+z.seg||0)*(+z.qty||0)/60;return l});return {n:2,ms:ms,of:of}};
+    ASG.calc=function(pid){var x=this.d.items[pid]||{};var T=x.tareas||[];var disp=JOR+(+x.hx||0)*60-(x.hx>0?25:0);var L=this.lanes(pid);var t=[INI,INI],u=[0,0];
+      var rows=T.map(function(z,i){var l=L.of[i]||0;var seg=+z.seg||0;var min=seg*(+z.qty||0)/60;var a=t[l];t[l]=fin(t[l],min);u[l]+=min;return {z:z,min:min,ini:a,fin:t[l],lane:l,maq:L.n>1?L.ms[l]:null}});
+      return {rows:rows,used:Math.max(u[0],u[1]),disp:disp,lanes:L.n}};
 
     /* proyección de la semana: las tareas en orden, una atrás de la otra; lo que no entra en el día pasa al día hábil siguiente (06:00 a 14:00, desayuno 10:25 a 10:50). Las horas extra cuentan solo el día planificado. */
-    ASG.semana=function(pid){var x=this.d.items[pid]||{};var T=(x.tareas||[]).filter(function(z){return (+z.qty||0)>0});var dias=[this.f],di=0,t=INI;var END=function(i){return 14*60+(i===0?(+x.hx||0)*60:0)};
+    ASG.semana=function(pid){var x=this.d.items[pid]||{};var L=this.lanes(pid);var T=x.tareas||[];var dias=[this.f];var ST=[{di:0,t:INI},{di:0,t:INI}];var END=function(i){return 14*60+(i===0?(+x.hx||0)*60:0)};
       var neto=function(a,b){return Math.max(0,b-a-Math.max(0,Math.min(b,DES_F)-Math.max(a,DES_I)))};var segs=[];
-      T.forEach(function(z,k){var rem=(+z.seg||0)*(+z.qty||0)/60;var ini=null;
-        while(rem>0.01){if(t>=END(di)-0.01){di++;if(!dias[di])dias[di]=ASG.proxHabil(dias[di-1]);t=INI}if(t>=DES_I&&t<DES_F)t=DES_F;
-          var av=neto(t,END(di));if(av<=0.01){t=END(di);continue}var take=Math.min(rem,av);var e=fin(t,take);if(e>END(di))e=END(di);
-          segs.push({k:k,z:z,dia:dias[di],di:di,ini:t,fin:e,min:take});if(ini==null)ini={dia:dias[di],t:t};rem-=take;t=e}
-        z._fin={dia:dias[di],t:t,di:di}});
-      return {segs:segs,dias:dias}};
+      T.forEach(function(z,k){if(!((+z.qty||0)>0))return;var l=L.of[k]||0;var s=ST[l];var rem=(+z.seg||0)*(+z.qty||0)/60;
+        while(rem>0.01){if(s.t>=END(s.di)-0.01){s.di++;if(!dias[s.di])dias[s.di]=ASG.proxHabil(dias[s.di-1]);s.t=INI}if(s.t>=DES_I&&s.t<DES_F)s.t=DES_F;
+          var av=neto(s.t,END(s.di));if(av<=0.01){s.t=END(s.di);continue}var take=Math.min(rem,av);var e=fin(s.t,take);if(e>END(s.di))e=END(s.di);
+          segs.push({k:k,z:z,lane:l,dia:dias[s.di],di:s.di,ini:s.t,fin:e,min:take});rem-=take;s.t=e}
+        z._fin={dia:dias[s.di],t:s.t,di:s.di}});
+      return {segs:segs,dias:dias,lanes:L.n}};
     /* arrastre: si el día no tiene plan propio, se trae lo que quedaba del último plan guardado (lo que la proyección de ese plan ponía en este día o después), topeado por lo que todavía falta de cada orden */
     ASG.arrastre=async function(f){var f0=null,D=null;for(var i=1;i<=14&&!D;i++){var g=new Date(f+'T12:00:00');g.setDate(g.getDate()-i);var fs=g.toISOString().slice(0,10);var d=await this.leer(fs);if(d&&Object.values(d.items||{}).some(function(x){return (x.tareas||[]).some(function(z){return +z.qty>0})})){D=d;f0=fs}}
       if(!D)return null;var sd=this.d,sf=this.f;var items={},n=0;
@@ -67,7 +70,7 @@
           var libre=Math.max(0,w.falta-self.planOtros(k,p.id,-1));opts.push({k:k,t:m+' · OP '+w.o.numero+' '+w.o.articulo+' '+w.l.pieza+' paso '+w.w.seq+' ('+w.w.op+') · faltan '+nfx(libre)+(w.w.seg?'':' · sin tiempo'),libre:libre,seg:w.w.seg||0})})});
         var filas=C.rows.map(function(r,i){var z=r.z;var falta=faltaDe(z.ord),otros=self.planOtros(z.ord,p.id,i);var sobra=(+z.qty||0)>Math.max(0,falta-otros);
           var SM=self.semana(p.id),zf=z._fin;var s0=SM.segs.filter(function(s){return s.z===z})[0];var hor=s0&&s0.di>0?diaCorto(s0.dia)+' '+reloj(s0.ini)+' → <b>'+diaCorto(zf.dia)+' '+reloj(zf.t)+'</b>':zf&&zf.di>0?reloj(r.ini)+' → <b>'+diaCorto(zf.dia)+' '+reloj(zf.t)+'</b>':reloj(r.ini)+'–'+reloj(r.fin);
-          return '<tr><td class="note">'+hor+'</td><td>'+escx(z.txt||txtDe(z.ord))+(sobra?' <span class="pill lamp">más de lo que falta ('+nfx(Math.max(0,falta-otros))+')</span>':'')+'</td>'+
+          return '<tr><td class="note">'+(r.maq?'<b>'+escx(r.maq)+'</b> ':'')+hor+'</td><td>'+escx(z.txt||txtDe(z.ord))+(sobra?' <span class="pill lamp">más de lo que falta ('+nfx(Math.max(0,falta-otros))+')</span>':'')+'</td>'+
             '<td><input type="number" min="0" step="1" data-tq="'+escx(p.id)+'|'+i+'" value="'+(+z.qty||0)+'" '+(ed?'':'disabled')+' style="width:90px"></td>'+
             '<td>'+(z.seg?hm(r.min)+' h':'<span class="pill bad">sin tiempo</span>')+'</td><td>'+(ed?'<span class="ordb"><button class="btn" data-tu="'+escx(p.id)+'|'+i+'" title="Subir (hacer antes)">▲</button><button class="btn" data-td="'+escx(p.id)+'|'+i+'" title="Bajar (hacer después)">▼</button></span> <button class="btn link" data-tx="'+escx(p.id)+'|'+i+'">quitar</button>':'')+'</td></tr>'}).join('');
         var add=ed?(maqs.length?(opts.length?'<select data-ta="'+escx(p.id)+'" style="min-width:260px;max-width:520px"><option value="">+ Agregar tarea…</option>'+opts.map(function(o){return '<option value="'+escx(o.k)+'">'+escx(o.t)+'</option>'}).join('')+'</select>':'<span class="note">No hay órdenes pendientes para '+escx(maqs.join(' / '))+'</span>'):'<span class="note">Asignale primero una máquina</span>'):'';
@@ -81,7 +84,7 @@
       box.innerHTML='<style>.ptl{border:1px solid var(--line,#dedad0);border-radius:10px;padding:10px 12px;margin:8px 0}.ptlbar{height:8px;background:#ece8df;border-radius:5px;overflow:hidden;margin-top:6px}.ptlbar i{display:block;height:100%}</style>'+
         '<div class="row" style="justify-content:space-between;align-items:flex-end"><h3 style="margin:0">Plan del día por persona · Taller</h3><span class="note">Total planificado <b>'+hm(tot.used)+'</b> de '+hm(tot.disp)+' h ('+(tot.disp?Math.round(tot.used/tot.disp*100):0)+'%)</span></div>'+
         (self.d.arrastre?'<p class="note" style="margin:6px 0;padding:8px 10px;border:1px solid var(--lamp,#e0a800);border-radius:6px"><b>Traído del plan del '+escx(diaCorto(self.d.arrastre.desde))+'</b>: este día no tenía plan propio, así que se cargó lo que ese plan dejaba para hoy en adelante ('+self.d.arrastre.tareas+' tareas), descontando lo que ya se hizo. Revisalo y tocá <b>Guardar</b> para dejarlo como plan del día.</p>':'')+
-        '<p class="note" style="margin:6px 0">Elegí las tareas de cada persona en orden: la cantidad propuesta es todo lo que falta de la orden; si no entra en la jornada (7 h 35 min netas, de 06:00 a 14:00 con desayuno de 10:25 a 10:50) sigue los días hábiles siguientes, como se ve en la semana de abajo. Las horas salen del tiempo por pieza de la ruta. Se guarda con el botón Guardar de arriba.</p>'+html;
+        '<p class="note" style="margin:6px 0">Elegí las tareas de cada persona en orden: la cantidad propuesta es todo lo que falta de la orden; si no entra en la jornada (7 h 35 min netas, de 06:00 a 14:00 con desayuno de 10:25 a 10:50) sigue los días hábiles siguientes, como se ve en la semana de abajo. Las horas salen del tiempo por pieza de la ruta. Si la persona maneja dos máquinas a la vez, las tareas se reparten entre las dos y corren en paralelo. Se guarda con el botón Guardar de arriba.</p>'+html;
       el.appendChild(box);
       /* Gantt de la semana: cada persona con sus tareas estiradas en los días que llevan */
       (function(){var G=P.map(function(p){return {p:p,S:self.semana(p.id)}}).filter(function(g){return g.S.segs.length});if(!G.length)return;
@@ -90,9 +93,9 @@
         var cab='<div class="gtr gth"><div class="gtn"></div><div class="gtd">'+dias.map(function(d,i){return '<div style="left:'+(i*W)+'%;width:'+W+'%">'+escx(diaCorto(d))+(d===f?' · <b>plan</b>':'')+'</div>'}).join('')+'</div></div>';
         var filas=G.map(function(g){var x=self.d.items[g.p.id]||{};var col={};var n=0;
           var bars=g.S.segs.map(function(s){var c=col[s.k]||(col[s.k]=pal[(n++)%pal.length]);var i=dias.indexOf(s.dia);var x0=i*W+W*Math.max(0,s.ini-INI)/SPAN,x1=i*W+W*Math.min(SPAN,s.fin-INI)/SPAN;
-            var lb=(s.z.txt||txtDe(s.z.ord)).replace(/ · paso \d+ \(([^)]+)\)/,' $1');return '<i style="left:'+x0.toFixed(2)+'%;width:'+Math.max(.4,x1-x0).toFixed(2)+'%;background:'+c+'" title="'+escx(lb+' · '+nfx(s.z.qty)+' u. · '+diaCorto(s.dia)+' '+reloj(s.ini)+'–'+reloj(s.fin))+'">'+escx(lb)+'</i>'}).join('');
-          var ult=g.S.segs[g.S.segs.length-1];
-          return '<div class="gtr"><div class="gtn"><b>'+escx(g.p.nombre)+'</b><span class="note">'+escx(((x.maq||[]).filter(function(m){return m&&!self.esSec(m)})).join(' + '))+' · termina '+escx(diaCorto(ult.dia))+' '+reloj(ult.fin)+'</span></div><div class="gtd">'+dias.map(function(d,i){return '<span class="gsep" style="left:'+(i*W)+'%"></span>'}).join('')+bars+'</div></div>'}).join('');
+            var lb=(s.z.txt||txtDe(s.z.ord)).replace(/ · paso \d+ \(([^)]+)\)/,' $1');return '<i style="left:'+x0.toFixed(2)+'%;width:'+Math.max(.4,x1-x0).toFixed(2)+'%;background:'+c+(g.S.lanes>1?';top:'+(s.lane?'52%':'4px')+';bottom:'+(s.lane?'4px':'52%')+';line-height:14px;font-size:10px':'')+'" title="'+escx(lb+' · '+nfx(s.z.qty)+' u. · '+diaCorto(s.dia)+' '+reloj(s.ini)+'–'+reloj(s.fin))+'">'+escx(lb)+'</i>'}).join('');
+          var ult=g.S.segs.reduce(function(a,s){return !a||s.di>a.di||(s.di===a.di&&s.fin>a.fin)?s:a},null);
+          return '<div class="gtr"'+(g.S.lanes>1?' style="min-height:52px"':'')+'><div class="gtn"><b>'+escx(g.p.nombre)+'</b><span class="note">'+escx(((x.maq||[]).filter(function(m){return m&&!self.esSec(m)})).join(' + '))+' · termina '+escx(diaCorto(ult.dia))+' '+reloj(ult.fin)+'</span></div><div class="gtd">'+dias.map(function(d,i){return '<span class="gsep" style="left:'+(i*W)+'%"></span>'}).join('')+bars+'</div></div>'}).join('');
         var gb=document.createElement('div');gb.className='panel';gb.id='gtBox';
         gb.innerHTML='<style>#gtBox .gtr{display:flex;align-items:stretch;border-top:1px solid var(--line,#dedad0);min-height:34px}#gtBox .gth{border-top:0;min-height:22px;font-size:12px;color:var(--muted)}#gtBox .gtn{flex:0 0 190px;padding:4px 8px 4px 0;display:flex;flex-direction:column;justify-content:center;font-size:13px}#gtBox .gtn .note{font-size:11px}'+
           '#gtBox .gtd{position:relative;flex:1}#gtBox .gth .gtd div{position:absolute;top:2px;text-align:center}#gtBox .gtd i{position:absolute;top:6px;bottom:6px;border-radius:4px;color:#fff;font-style:normal;font-size:11px;line-height:22px;padding:0 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;box-sizing:border-box;border-right:1px solid rgba(255,255,255,.6)}#gtBox .gsep{position:absolute;top:0;bottom:0;border-left:1px dashed var(--line,#cfcac0)}</style>'+
