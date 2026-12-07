@@ -59,6 +59,9 @@
       return abrir0.apply(this,arguments)};
 
     ASG.render=function(){
+      /* mantener el lugar de la página al re-dibujar (2026-12-07) */
+      var _sy=window.scrollY,_sc=[],_e0=document.getElementById('tpA');for(var _n=_e0&&_e0.parentElement;_n;_n=_n.parentElement)if(_n.scrollTop>0)_sc.push([_n,_n.scrollTop]);
+      var _rs=function(){if(Math.abs(window.scrollY-_sy)>2)window.scrollTo(0,_sy);_sc.forEach(function(a){a[0].scrollTop=a[1]})};setTimeout(_rs,0);requestAnimationFrame(_rs);
       render0.apply(this,arguments);
       var el=document.getElementById('tpA');if(!el||!this.d)return;
       var self=this,f=this.f,ed=!!S.canPlan,P=this.gente(f).filter(function(p){var x=self.d.items[p.id];if(x&&x.aus)return false;return areaDe(p.id,f)==='taller'||!!(x&&(x.maq||[]).some(function(m){return m&&!self.esSec(m)}))});
