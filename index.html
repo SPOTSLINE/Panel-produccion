@@ -2577,9 +2577,9 @@ pdf(){const J=window.jspdf?.jsPDF;if(!J){toast('No se pudo cargar el generador d
   imprimirPDF((porP?'Asignacion por persona ':'Asignacion maquinas ')+this.f+'.pdf',doc)}
 };
 /* fotos que Claude leyó solo (tarea programada) y quedan para validar: colección fotopend */
-function pendBar(){const el=$('#tPend');if(!el)return;const L=(S.fotopend||[]).filter(x=>x.estado!=='cargada').sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||(a.responsable||'').localeCompare(b.responsable||''));
-  if(!L.length){el.innerHTML='';return}
-  el.innerHTML=`<div class="banner" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><b>Planillas leídas de fotos para validar: ${L.length}</b><span class="note">Revisá cada una contra la foto y tocá Guardar. Hasta que no las guardes, no cuentan.</span></div>
+function pendBar(){const el=$('#tPend');if(!el)return;const AL=alertaSinTareaHtml();const L=(S.fotopend||[]).filter(x=>x.estado!=='cargada').sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||(a.responsable||'').localeCompare(b.responsable||''));
+  if(!L.length){el.innerHTML=AL;return}
+  el.innerHTML=AL+`<div class="banner" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><b>Planillas leídas de fotos para validar: ${L.length}</b><span class="note">Revisá cada una contra la foto y tocá Guardar. Hasta que no las guardes, no cuentan.</span></div>
    <div class="tw"><table><tr><th>Fecha</th><th>Responsable</th><th class="n">Renglones</th><th>Dudas</th><th>Foto</th><th></th></tr>
    ${L.map(x=>{const d=(x.filas||[]).filter(f=>f.dudas).length;return `<tr><td>${x.fecha?fmtD(x.fecha):'–'}</td><td>${esc(x.responsable||'')}</td><td class="n">${(x.filas||[]).length}</td><td>${d?`<span class="pill lamp">${d}</span>`:'<span class="pill ok">0</span>'}</td><td class="note">${esc(x.archivo||'')}</td>
     <td><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-pv="${esc(x.id)}">Revisar</button><button class="btn link" data-pd="${esc(x.id)}">Descartar</button></span></td></tr>`}).join('')}</table></div></div>`;
@@ -2702,7 +2702,24 @@ function altLaserCands(){const out=[];for(const o of S.ordenes||[]){if(!abierta(
 var OT_OTRA=null,OT_ALT=null;
 /* asignación del día para el celular del operario (2026-12-07): se lee asignacion/<hoy> y se refresca cada 2 min */
 const OT_ASIG={f:null,d:null,t:0,cargando:false};
-function asigHoy(){const f=today();if((OT_ASIG.f!==f||Date.now()-OT_ASIG.t>120000)&&!OT_ASIG.cargando){OT_ASIG.cargando=true;S.db.doc('asignacion/'+f).get().then(s=>{OT_ASIG.d=s.exists?s.data():null}).catch(()=>{}).finally(()=>{const nuevo=OT_ASIG.f!==f;OT_ASIG.f=f;OT_ASIG.t=Date.now();OT_ASIG.cargando=false;try{if(nuevo&&V.ot&&!V.ot.keys.length&&$('#oQ')&&document.activeElement?.id!=='oQ')V.ot.render()}catch(e){}})}return OT_ASIG.f===f?OT_ASIG.d:null}
+/* qué día de asignación ve el operario: hoy hasta las 18:00; después (o si hoy no se trabaja) el próximo día hábil */
+function fechaAsigOp(){const t=today();let lab=true;try{lab=(GR.isWork(t)||diasExtra().includes(t))&&!(GR.sinProd&&GR.sinProd(t))}catch(e){}return (!lab||GR.nowMin()>=18*60)?ASG.proxHabil(t):t}
+function asigHoy(){const f=fechaAsigOp();if((OT_ASIG.f!==f||Date.now()-OT_ASIG.t>120000)&&!OT_ASIG.cargando){OT_ASIG.cargando=true;S.db.doc('asignacion/'+f).get().then(s=>{OT_ASIG.d=s.exists?s.data():null}).catch(()=>{}).finally(()=>{const nuevo=OT_ASIG.f!==f;OT_ASIG.f=f;OT_ASIG.t=Date.now();OT_ASIG.cargando=false;try{if(nuevo&&V.ot&&!V.ot.keys.length&&$('#oQ')&&document.activeElement?.id!=='oQ')V.ot.render()}catch(e){}try{if(nuevo&&$('#tPend'))pendBar()}catch(e){}})}return OT_ASIG.f===f?OT_ASIG.d:null}
+/* aviso a planificación: quién termina lo que está haciendo en menos de 30 min y no tiene otra tarea en la asignación de hoy */
+function alertaSinTarea(){if(!S.canPlan)return [];const hoy=today();if(fechaAsigOp()!==hoy)return [];const D=asigHoy();if(OT_ASIG.f!==hoy)return [];
+  const W={};for(const w of workordersFor(null))W[woKey(w.o.id,w.l.pieza,w.w.seq)]=w;const hecho={};
+  for(const e of entries())if(e.fecha===hoy&&e.tipo==='prod'&&e.op_id&&e.operario){const k=e.operario+'#'+woKey(e.op_id,e.pieza,e.seq);hecho[k]=(hecho[k]||0)+(+e.qty||0)}
+  const porYo={};for(const a of activasVivas()){if(a.tipo!=='prod'||!a.op_id||a.fecha!==hoy||!a.yo)continue;(porYo[a.yo]=porYo[a.yo]||[]).push(a)}
+  const out=[];for(const [yo,As] of Object.entries(porYo)){const T=D?.items?.[yo]?.tareas||[];let rest=-Infinity;const cur=new Set();
+    for(const a of As){const k=woKey(a.op_id,a.pieza,a.seq);cur.add(k);const w=W[k];const seg=+(w?.w?.seg)||0;if(!w||!seg){rest=Infinity;continue}
+      const z=T.find(z=>z.ord===k);let q=z?Math.max(0,+z.qty-(hecho[yo+'#'+k]||0)):w.falta;q=Math.min(q,w.falta);const el=Math.max(0,minDesde(a.fecha,a.ini)-(a.pausa||0));rest=Math.max(rest,q*seg/60-el)}
+    if(!(rest<=30))continue;
+    if(T.some(z=>!cur.has(z.ord)&&W[z.ord]&&W[z.ord].falta>0&&(hecho[yo+'#'+z.ord]||0)<+z.qty))continue;
+    out.push({yo,rest:Math.round(rest),txt:As.map(a=>'OP '+a.op_numero+' '+a.pieza).join(' + ')})}
+  return out.sort((a,b)=>a.rest-b.rest)}
+function alertaSinTareaHtml(){let L=[];try{L=alertaSinTarea()}catch(e){console.error(e)}if(!L.length)return '';
+  return `<div class="banner" style="margin-bottom:14px;border:2px solid var(--lamp)"><b>Se quedan sin tarea asignada</b> <span class="note">terminan lo que están haciendo en menos de 30 min y no tienen nada más en la asignación de hoy</span><ul style="margin:6px 0 0;padding-left:18px">${L.map(x=>`<li><b>${esc(persona(x.yo))}</b>: ${esc(x.txt)}, termina ${x.rest<=0?'en cualquier momento':'en ≈ '+x.rest+' min'}</li>`).join('')}</ul></div>`}
+setInterval(()=>{try{if($('#tPend'))pendBar()}catch(e){}},60000);
 V.ot={keys:[],
 mount(sel,rest){{const po=portalOpVigente();if(po&&!sel&&['mant','expedicion'].includes(VISTA_AREA(po.area))){location.hash=VISTA_AREA(po.area);return}}document.body.classList.add('solo');this.pz=null;this.otra=OT_OTRA;OT_OTRA=null;this.alt=OT_ALT;OT_ALT=null;this.prep=sel==='prep';if(this.prep){this.keys=[];this.render();return}if(sel==='p'&&rest&&rest.length>=2){this.pz=[decodeURIComponent(rest[0]),rest[1]];this.keys=[];this.render();return}if(sel==='g'&&rest&&rest[0])this.keys=rest[0].split('~').map(kParse);else if(sel)this.keys=[[decodeURIComponent(sel),...(rest||[])]];else this.keys=[];this.render()},
 unmount(){document.body.classList.remove('solo')},
@@ -2813,12 +2830,12 @@ mano(c,yo){const {o,l,w}=c;$('#oManoF').innerHTML=`<div style="margin-top:12px">
     try{await writeParte(today(),a=>a.push({id:newId(),tipo:'prod',operario:yo,centro:m0,centro_tipo:centroTipo(m0),op_id:o.id,op_numero:o.numero,articulo:o.articulo,pieza:l.pieza,seq:w.seq,paso:w.op,ini,fin,min:mm,qty:q,scrap:sc,seg_std:w.seg||null,std_min:w.seg?q*w.seg/60:null,fuera_plan:false,obs:'',origen:'qr',ts:new Date().toISOString()}));lsSet('maq.'+w.tipo,m0);toast('Guardado');this.render();avisoOeeTarea(w.seg?q*w.seg/60:0,mm)}
     catch(e){E.textContent='No se pudo guardar. Tocá de nuevo.'}finally{done('#mOk')}}},
 asignadas(yo){const D=asigHoy();const x=D?.items?.[yo];if(!x||x.aus)return [];const T=(x.tareas||[]).filter(z=>z.ord&&(+z.qty||0)>0);if(!T.length)return [];
-  const W={};for(const w of workordersFor(null))W[woKey(w.o.id,w.l.pieza,w.w.seq)]=w;const hoy=today();const hecho={};
+  const W={};for(const w of workordersFor(null))W[woKey(w.o.id,w.l.pieza,w.w.seq)]=w;const hoy=OT_ASIG.f||today();const hecho={};
   for(const e of entries())if(e.fecha===hoy&&e.operario===yo&&e.tipo==='prod'&&e.op_id){const k=woKey(e.op_id,e.pieza,e.seq);hecho[k]=(hecho[k]||0)+(+e.qty||0)}
   const out=[];for(const z of T){const w=W[z.ord];if(!w||!(w.falta>0))continue;const h=hecho[z.ord]||0;if(h>=+z.qty)continue;out.push({w,qty:+z.qty,hecho:h,k:kStr([w.o.id,w.o.lineas.indexOf(w.l),w.w.seq])})}return out},
 cardAsig(){let L=[];try{L=this.asignadas(this.yo())}catch(e){console.error(e)}if(!L.length)return '';const [a,...r]=L;
   const fila=(x,big)=>`<button class="oprow" data-k="${esc(x.k)}"${big?' style="border:2px solid var(--ok);background:var(--okbg)"':''}><b>OP ${esc(x.w.o.numero)}</b> ${esc(x.w.o.articulo)} <span class="pill">${esc(tipoNombre(x.w.w.tipo))}</span><br><span>${esc(x.w.l.pieza)}, ${esc(x.w.w.op)} · asignadas ${nf(x.qty)}${x.hecho?`, ya hiciste ${nf(x.hecho)}`:''} · faltan ${nf(x.w.falta)} en la orden</span></button>`;
-  return `<div class="opcard"><h2>Tu próxima tarea</h2><p class="note">La asignó planificación para hoy. Tocala para empezar. Si tenés que hacer otra, elegila más abajo.</p>${fila(a,true)}${r.length?`<p class="note" style="margin:10px 0 4px">Después:</p>${r.slice(0,3).map(x=>fila(x,false)).join('')}`:''}</div>`},
+  return `<div class="opcard"><h2>Tu próxima tarea</h2><p class="note">La asignó planificación para ${OT_ASIG.f===today()?'hoy':esc(new Date(OT_ASIG.f+'T12:00:00').toLocaleDateString('es-AR',{weekday:'long',day:'2-digit',month:'2-digit'}))}. Tocala para empezar. Si tenés que hacer otra, elegila más abajo.</p>${fila(a,true)}${r.length?`<p class="note" style="margin:10px 0 4px">Después:</p>${r.slice(0,3).map(x=>fila(x,false)).join('')}`:''}</div>`},
 inicio(){const T=S.M.centros?.tipos||{};const t=this.tipo??(lsGet('ot.tipo')||'');const q=nrm(this.q||'');const ws=workordersFor(t||null).filter(x=>!q||nrm('OP '+x.o.numero+' '+x.o.articulo+' '+x.l.pieza+' '+x.w.op).includes(q));
   return `${this.cardAsig()}${(()=>{const ef=oeeHoyOp(this.yo());if(ef==null)return '';const meta=metaOeeTaller();return `<div class="opcard" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>Tu OEE de hoy</b><br><span class="note">acumulado de lo que terminaste · objetivo ${pct(meta)}</span></div><b style="font-size:40px;line-height:1" class="${ef>=meta?'good':'poor'}">${pct(ef)}</b></div>`})()}${areaDe(this.yo())==='pintura'||(PLP.data().items||[]).length&&lsGet('ot.prep')?'<div class="opcard"><button class="opbig" id="oPrep">Preparación de pintura</button><p class="note" style="margin:6px 0 0">Marcá lo que dejás preparado del plan de pintura.</p></div>':''}<div class="opcard"><h2>¿Qué vas a hacer?</h2><p class="note">Lo más rápido es escanear el QR de la hoja. Si no la tenés, elegí la orden abajo.</p>
    <button class="opbig sec" id="oSinOrden" style="margin-top:6px">Parada o tarea sin orden (limpieza, mantenimiento…)</button>${persObj(this.yo())?.creaOrd?'<button class="opbig sec" id="oCrearOrd" style="margin-top:8px">+ Crear orden (recortes, piezas de más)</button>':''}</div>
