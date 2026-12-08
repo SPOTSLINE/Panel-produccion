@@ -1763,7 +1763,7 @@ editor(){const d=this.draft;
      <label class="f" style="flex:0 1 110px">Unidad<select data-p="${pi}.uom" ${dis}>${UNIDADES.map(x=>`<option ${x===(p.uom||'Unidades')?'selected':''}>${x}</option>`).join('')}</select></label>
      <label class="f" style="flex:1 1 150px" title="Va a pintura: sale del taller para pintar. Va a armado: no se pinta, sale del taller directo a armado. Se suelda en otra: la consume el paso de soldadura de la otra, y la otra pasa sola a pintura al terminar">Destino<select data-p="${pi}.integra" ${dis}><option value="">Va a pintura</option><option value="@ARMADO" ${p.destino==='armado'&&!p.integra?'selected':''}>Va a armado (no se pinta)</option>${d.piezas.filter((q,qi)=>qi!==pi&&q.pieza).map(q=>`<option value="${esc(q.pieza)}" ${q.pieza===p.integra?'selected':''}>Se suelda en ${esc(q.pieza)}</option>`).join('')}</select></label>
      ${ed?`<span class="row" style="gap:2px;flex:0 0 auto"><button class="btn link" data-mvp="${pi}.-1">subir</button><button class="btn link" data-mvp="${pi}.1">bajar</button><button class="btn link" data-dp="${pi}">quitar pieza</button></span>`:''}</div>
-    ${u.length?`<p class="note" style="margin:6px 0 0">También la usan: ${u.map(esc).join(', ')}. Al guardar, los cambios de esta pieza (nombre, ruta, tiempos, unidad y materia prima) se aplican también en esas listas; la cantidad por artículo de cada una no se toca.</p>`:''}
+    ${u.length?`<p class="note" style="margin:6px 0 0">También la usan: ${u.map(esc).join(', ')}. Al guardar, los cambios de esta pieza (nombre, ruta, tiempos, unidad, materia prima y destino) se aplican también en esas listas; la cantidad por artículo de cada una no se toca.</p>`:''}
     <div class="row" style="margin-top:8px"><label class="f" style="flex:1 1 140px">Materia prima (opcional)<input value="${esc(p.mp?.codigo||'')}" data-p="${pi}.mp.codigo" placeholder="ej. Chapa AL 0,8" ${dis}></label>
      <label class="f" style="flex:0 1 110px">Consumo por pieza<input type="number" min="0" step="any" value="${p.mp?.cant??''}" data-p="${pi}.mp.cant" ${dis}></label>
      <label class="f" style="flex:0 1 110px">Unidad<select data-p="${pi}.mp.uom" ${dis}>${UNIDADES.map(x=>`<option ${x===(p.mp?.uom||'kg')?'selected':''}>${x}</option>`).join('')}</select></label></div>
@@ -1800,9 +1800,9 @@ bind(){{const vf=$('#bVolForm');if(vf)vf.onclick=()=>{if(this.dirty&&!confirm('H
       const t=opATipo(w.op);if(t&&t!==w.tipo){w.tipo=t;const sl=E.querySelector(`[data-o="${pi}.${wi}.tipo"]`);if(sl)sl.value=t}}this.touch()});
   const re=()=>{this.touch();$('#bEd').innerHTML=this.editor();this.bind();this.touch()};
   E.querySelectorAll('[data-p$=".codigo"]').forEach(i=>{const traer=()=>{const pi=+i.dataset.p.split('.')[0];const p=this.draft.piezas[pi];const r=this.pzRef(i.value,this.sel);if(!r)return;
-    const q=r.q;const firmaR=x=>JSON.stringify((x.ops||[]).map(w=>[w.op,w.tipo,w.seg??null]));
+    const q=r.q;const firmaR=x=>JSON.stringify((x.ops||[]).map(w=>[w.op,w.tipo,w.seg??null]));/* el destino (va a armado / va a pintura) es de la referencia: se trae igual que la ruta */const dq=q.destino==='armado';const dch=!p.integra&&(p.destino==='armado')!==dq;if(dch){if(dq)p.destino='armado';else delete p.destino}
     /* la referencia interna trae siempre su nombre: una misma referencia es siempre la misma pieza */
-    if(firmaR(p)===firmaR(q)){if(p.pieza!==q.pieza||p.codigo!==q.codigo){p.pieza=q.pieza;p.codigo=q.codigo;re()}return}
+    if(firmaR(p)===firmaR(q)){if(dch||p.pieza!==q.pieza||p.codigo!==q.codigo){p.pieza=q.pieza;p.codigo=q.codigo;re()}return}
     const vacia=!p.ops.length||(p.ops.length===1&&!p.ops[0].seg);
     p.pieza=q.pieza;p.codigo=q.codigo;
     if(!vacia&&!confirm(`La referencia ${q.codigo} ya tiene ruta en ${r.f} (${q.pieza}: ${q.ops.map(w=>w.op).join(' > ')}).\n\n¿Reemplazar la ruta que cargaste por esa?`))return;
@@ -1845,13 +1845,13 @@ async guardar(){const err=$('#bErr');err.textContent='';const d=this.draft;
     if(!p.ops.length){err.textContent=`${n} no tiene operaciones. Toda pieza necesita al menos una.`;return}
     p.ops.forEach((w,wi)=>{w.seq=wi+1;w.op=(w.op||w.tipo).toUpperCase();delete w._auto});if(p.alts){const vis=new Set();p.alts=p.alts.map(a=>({nombre:String(a.nombre||'').trim()||'Alternativo',ops:(a.ops||[]).filter(w=>w.op||w.tipo).map(w=>({op:String(w.op||w.tipo).toUpperCase(),tipo:w.tipo,seg:w.seg??null}))})).filter(a=>a.ops.length&&!vis.has(a.nombre)&&vis.add(a.nombre));if(!p.alts.length)delete p.alts}if(p.mp&&!p.mp.codigo)delete p.mp}
   for(const p of d.piezas){if(!p.integra){delete p.integra;continue}p.integra=String(p.integra).toUpperCase();const t=d.piezas.find(q=>q!==p&&q.pieza===p.integra);if(!t){err.textContent=`${p.pieza} se suelda en ${p.integra}, que no está en la lista.`;return}if(t.integra===p.pieza){err.textContent=`${p.pieza} y ${t.pieza} no pueden soldarse una en la otra.`;return}}
-  const all0=S.M.productos?.items||{};const firma=p=>JSON.stringify({ops:(p.ops||[]).map(w=>[w.op,w.tipo,w.seg??null,w.prep??null]),mp:p.mp||null,uom:p.uom||'Unidades',pieza:p.pieza});const prop=[];
+  const all0=S.M.productos?.items||{};const firma=p=>JSON.stringify({ops:(p.ops||[]).map(w=>[w.op,w.tipo,w.seg??null,w.prep??null]),mp:p.mp||null,uom:p.uom||'Unidades',pieza:p.pieza,dst:p.destino==='armado'?'armado':''});const prop=[];
   for(const p of d.piezas){if(!p.codigo)continue;for(const [f,v] of Object.entries(all0)){if(f===this.sel)continue;v.piezas.forEach((q,qi)=>{if(q.codigo===p.codigo&&firma(q)!==firma(p))prop.push({f,qi,codigo:p.codigo,pieza:q.pieza})})}}
   const aplicar=prop.length>0;
   if(busy('#bSave'))return;
   try{const all=JSON.parse(JSON.stringify(S.M.productos||{items:{}}));const clean=JSON.parse(JSON.stringify(d));const vinc=clean._vinc||[];delete clean._vinc;delete clean._nuevo;
     clean.actualizado=new Date().toISOString();all.items[this.sel]=clean;
-    if(aplicar){for(const x of prop){const src=clean.piezas.find(p=>p.codigo===x.codigo);const q=all.items[x.f].piezas[x.qi];all.items[x.f].piezas[x.qi]={...q,pieza:src.pieza,ops:JSON.parse(JSON.stringify(src.ops)),uom:src.uom,mp:src.mp?JSON.parse(JSON.stringify(src.mp)):undefined};if(!src.mp)delete all.items[x.f].piezas[x.qi].mp;all.items[x.f].actualizado=clean.actualizado}}
+    if(aplicar){for(const x of prop){const src=clean.piezas.find(p=>p.codigo===x.codigo);const q=all.items[x.f].piezas[x.qi];all.items[x.f].piezas[x.qi]={...q,pieza:src.pieza,ops:JSON.parse(JSON.stringify(src.ops)),uom:src.uom,mp:src.mp?JSON.parse(JSON.stringify(src.mp)):undefined};if(!src.mp)delete all.items[x.f].piezas[x.qi].mp;if(src.destino==='armado')all.items[x.f].piezas[x.qi].destino='armado';else delete all.items[x.f].piezas[x.qi].destino;all.items[x.f].actualizado=clean.actualizado}}
     const v=JSON.parse(JSON.stringify(S.M.vinculos||{items:{}}));for(const [c,f] of Object.entries(v.items))if(f===this.sel&&!vinc.includes(c))delete v.items[c];for(const c of vinc)v.items[c]=this.sel;
     await S.db.doc('maestro/productos').set(all);await S.db.doc('maestro/vinculos').set(v);
     this.dirty=false;this.draft=null;toast('Listado de operaciones de '+this.sel+' guardado'+(aplicar?`, y la pieza actualizada en ${new Set(prop.map(x=>x.f)).size} listas más`:''));this.render();
