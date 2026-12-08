@@ -5375,9 +5375,13 @@ async function aplicarTiemposOPs(L){let r=0;for(const x of L){await S.db.collect
 async function actualizarRutaOP(o){const cambios=[];const lineas=JSON.parse(JSON.stringify(o.lineas));let conAvance=false;
   lineas.forEach(l=>{const p0=opsMaestroLinea(o,l);if(!p0)return;const p={ops:p0};const nuevo=p.ops.filter(w=>!(l.ops_omitidas||[]).some(x=>x.op===w.op&&x.tipo===w.tipo)).map(w=>({seq:w.seq,op:w.op,tipo:w.tipo,seg:w.seg??null}));const viejo=l.ops.map(w=>({seq:w.seq,op:w.op,tipo:w.tipo,seg:w.seg??null}));
     if(JSON.stringify(nuevo)!==JSON.stringify(viejo)){cambios.push(l.pieza);if(l.ops.some(w=>S.prog.get(woKey(o.id,l.pieza,w.seq))))conAvance=true;l.ops=nuevo}});
-  if(!cambios.length){toast('La OP ya tiene la ruta actual del listado de operaciones');return}
-  if(!confirm(`Actualizar la ruta de ${cambios.join(', ')} en la OP ${o.numero} con el listado de operaciones actual?${conAvance?'\n\nOjo: esta OP ya tiene producción cargada. Lo registrado queda asociado al número de paso; si cambió el orden de las operaciones, revisá el avance.':''}`))return;
-  try{await S.db.collection('ordenes').doc(o.id).update({lineas,ruta_actualizada:new Date().toISOString()});const n=await recalcRegistrosOP(o.id,lineas);toast('Ruta de la OP '+o.numero+' actualizada'+(n?` y ${n} registros recalculados`:''))}catch(e){toast('No se pudo guardar')}}
+  /* piezas que se agregaron al listado después de crear la OP (2026-12-08): se ofrecen para sumarlas */
+  const F=o.tipo!=='lote'?S.M.productos?.items?.[o.articulo]:null;const nuevas=[];
+  if(F){const c=+o.cantidad||0;for(const p of F.piezas){if(lineas.some(l=>l.pieza===p.pieza||(p.codigo&&l.codigo===p.codigo)))continue;if(!(p.ops||[]).length||!(c>0))continue;nuevas.push({pieza:p.pieza,codigo:p.codigo||null,cant_x_art:p.cant,cant:c*p.cant,ops:p.ops.map(w=>({...w})),agregada:new Date().toISOString()})}}
+  const agregar=nuevas.length>0&&confirm(`El listado de ${o.articulo} tiene ${nuevas.length===1?'una pieza que no está':'piezas que no están'} en la OP ${o.numero}:\n\n${nuevas.map(l=>'· '+l.pieza+' ('+nf(l.cant)+' u.)').join('\n')}\n\n¿Agregarlas a la OP?`);if(agregar)lineas.push(...nuevas);
+  if(!cambios.length&&!agregar){toast(nuevas.length?'No se cambió nada':'La OP ya tiene la ruta actual del listado de operaciones');return}
+  if(cambios.length&&!confirm(`Actualizar la ruta de ${cambios.join(', ')} en la OP ${o.numero} con el listado de operaciones actual?${conAvance?'\n\nOjo: esta OP ya tiene producción cargada. Lo registrado queda asociado al número de paso; si cambió el orden de las operaciones, revisá el avance.':''}`))return;
+  try{await S.db.collection('ordenes').doc(o.id).update({lineas,ruta_actualizada:new Date().toISOString()});const n=await recalcRegistrosOP(o.id,lineas);toast((agregar?nf(nuevas.length)+(nuevas.length===1?' pieza agregada':' piezas agregadas')+'. ':'')+'Ruta de la OP '+o.numero+' actualizada'+(n?` y ${n} registros recalculados`:''))}catch(e){toast('No se pudo guardar')}}
 
 /* ---------- configuración de operarios (celular con QR) ---------- */
 /* OEE del operario: aviso al terminar una tarea que quedó por debajo del objetivo, y su acumulado del día */
