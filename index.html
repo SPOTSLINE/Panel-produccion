@@ -3449,7 +3449,9 @@ editar(e){if(!puedeEditReg()){toast('Necesitás el permiso Editar y borrar regis
   const togFP=()=>{const on=$('#eWO')?.value==='__fp';$('#eFP')?.classList.toggle('hide',!on);if(on)fillFP()};
   {const mq=$('#eMq');if(mq){fillWO();mq.onchange=()=>{fillWO();fillFO()};$('#eWO').onchange=togFP;$('#eFa').oninput=fillFP;$('#eFa').onchange=fillFP;$('#eFp').onchange=fillFO}}
   $('#eGo').onclick=async()=>{const ini=$('#eI').value,fin=$('#eF').value,mm=diffMin(ini,fin);if(!mm){$('#eE').textContent='Revisá las horas.';return}
-    const ch={ini,fin,min:mm,obs:$('#eO').value.trim(),editado:new Date().toISOString()};if(e.tipo==='prod'){const q=parseInt($('#eQ').value,10);if(!(q>=0)){$('#eE').textContent='Cantidad inválida.';return}ch.qty=q;ch.scrap=parseInt($('#eS').value,10)||0;
+    /* si no se tocaron las horas, se conservan los minutos guardados (en una cama compartida son la parte de esta orden, no todo el tramo) — 2026-12-09 */
+    const raw=((S.partes||[]).find(p=>p.id===e._doc)?.items||[]).find(z=>z.id===e.id);const keepMin=raw&&raw.ini===ini&&raw.fin===fin&&raw.min!=null;
+    const ch={ini,fin,min:keepMin?raw.min:mm,obs:$('#eO').value.trim(),editado:new Date().toISOString()};if(e.tipo==='prod'){const q=parseInt($('#eQ').value,10);if(!(q>=0)){$('#eE').textContent='Cantidad inválida.';return}ch.qty=q;ch.scrap=parseInt($('#eS').value,10)||0;
       const mq=$('#eMq').value,v=$('#eWO').value;let seg=e.seg_std;if(mq&&mq!==e.centro){ch.centro=mq;ch.centro_tipo=centroTipo(mq)}
       if(v==='__fp'){const f=fpArt();const art=($('#eFa').value||'').trim();const pz=f?.piezas.find(x=>x.pieza===$('#eFp').value);const w=pz?.ops.find(x=>String(x.seq)===$('#eFo').value);
         if(!f){$('#eE').textContent='Elegí un artículo del listado de operaciones.';return}if(!w){$('#eE').textContent='Elegí la pieza y la operación.';return}
