@@ -493,7 +493,7 @@ function selMotivos(a,id,val){const M=motivosDe(a);const G=[...new Set(M.map(m=>
 /* ---------- tubo ---------- */
 function tubo(o,l){
   return '<div class="tubo">'+l.ops.map(w=>{const p=S.prog.get(woKey(o.id,l.pieza,w.seq));const q=p?p.qty:0;const r=Math.min(1,q/l.cant);
-    const lv=activasVivas().filter(a=>a.op_id===o.id&&a.pieza===l.pieza&&a.seq==w.seq);return `<div class="seg ${r>=1?'full':''} ${lv.length?'live':''}" title="Paso ${w.seq} ${esc(w.op)}: ${nf(q)} de ${nf(l.cant)}${lv.length?'. Ahora: '+lv.map(a=>persona(a.yo)+' en '+a.maq).join(', '):''}"><i style="width:${r*100}%"></i><span>${esc(w.op)}<em>${nf(q)}</em></span></div>`}).join('')+'</div>';
+    const lv=activasVivas().filter(a=>a.op_id===o.id&&a.pieza===l.pieza&&a.seq==w.seq);return `<div class="seg ${r>=1?'full':''} ${lv.length?'live':''}" title="Paso ${esc(w.op)}: ${nf(q)} de ${nf(l.cant)}${lv.length?'. Ahora: '+lv.map(a=>persona(a.yo)+' en '+a.maq).join(', '):''}"><i style="width:${r*100}%"></i><span>${esc(w.op)}<em>${nf(q)}</em></span></div>`}).join('')+'</div>';
 }
 
 /* ---------- escritura de partes (un doc por día y por quien carga) ---------- */
@@ -682,18 +682,18 @@ fillWO(){const m=$('#pMaq').value;const sel=$('#pWO');const prev=sel.value;
   if(!m){const ws=workordersFor(null);const tp=[...new Set(ws.map(x=>x.w.tipo))];sel.innerHTML=`<option value="">${ws.length?'Elegí la orden de trabajo (o primero la máquina)':'No hay órdenes pendientes'}</option>`+tp.map(t=>`<optgroup label="${esc(tipoNombre(t))}">${ws.filter(x=>x.w.tipo===t).map(x=>`<option value="${esc(x.o.id+'|'+x.l.pieza+'|'+x.w.seq)}">OP ${esc(x.o.numero)}  ${esc(x.o.articulo)}  ${esc(x.l.pieza)}  ${esc(x.w.op)}  faltan ${nf(x.falta)}</option>`).join('')}</optgroup>`).join('');
     if([...sel.options].some(o=>o.value===prev))sel.value=prev;$('#pFuera').classList.add('hide');this.fillExtra();return}
   const t=centroTipo(m);const ws=workordersFor(t);
-  sel.innerHTML=`<option value="">${ws.length?'Elegí la orden de trabajo':'No hay órdenes pendientes para '+esc(tipoNombre(t))}</option>`+ws.map(x=>`<option value="${esc(x.o.id+'|'+x.l.pieza+'|'+x.w.seq)}">OP ${esc(x.o.numero)}  ${esc(x.o.articulo)}  ${esc(x.l.pieza)}  paso ${x.w.seq} (${esc(x.w.op)})  faltan ${nf(x.falta)}</option>`).join('')+'<option value="__fuera">Fuera de plan (sin orden)…</option>';
+  sel.innerHTML=`<option value="">${ws.length?'Elegí la orden de trabajo':'No hay órdenes pendientes para '+esc(tipoNombre(t))}</option>`+ws.map(x=>`<option value="${esc(x.o.id+'|'+x.l.pieza+'|'+x.w.seq)}">OP ${esc(x.o.numero)}  ${esc(x.o.articulo)}  ${esc(x.l.pieza)}  paso ${esc(x.w.op)}  faltan ${nf(x.falta)}</option>`).join('')+'<option value="__fuera">Fuera de plan (sin orden)…</option>';
   if([...sel.options].some(o=>o.value===prev))sel.value=prev;
   $('#pFuera').classList.toggle('hide',sel.value!=='__fuera');this.fillExtra();
   const t2=centroTipo(m);const fams=Object.entries(S.M.productos?.items||{}).filter(([,f])=>f.piezas.some(p=>p.ops.some(w=>w.tipo===t2))).map(([k])=>k).sort((a,b)=>a.localeCompare(b,'es',{numeric:true}));
   $('#dlArt2').innerHTML=fams.map(f=>`<option value="${esc(f)}">`).join('');this.fillFuera()},
 fillFuera(){const f=S.M.productos?.items?.[$('#fArt').value.trim()];const t=centroTipo($('#pMaq').value);const s=$('#fPz');const prevPz=s.value;
   if(!f){s.innerHTML='<option value="">Elegí un artículo</option>';return}
-  const opts=[];f.piezas.forEach(p=>p.ops.forEach(w=>{if(w.tipo===t)opts.push(`<option value="${esc(p.pieza+'|'+w.seq)}">${esc(p.pieza)}, paso ${w.seq} (${esc(w.op)})</option>`)}));
+  const opts=[];f.piezas.forEach(p=>p.ops.forEach(w=>{if(w.tipo===t)opts.push(`<option value="${esc(p.pieza+'|'+w.seq)}">${esc(p.pieza)}, paso ${esc(w.op)}</option>`)}));
   s.innerHTML=opts.length?opts.join(''):'<option value="">Ninguna pieza de este artículo pasa por esta máquina</option>';if([...s.options].some(o=>o.value===prevPz))s.value=prevPz},
 fillExtra(){const box=$('#pExtra');if(!box)return;const v=$('#pWO').value;const X=this.extras||[];if(!v){box.innerHTML='';this.extras=[];return}
   const t=v==='__fuera'?centroTipo($('#pMaq').value):(()=>{const [oid,pz,sq]=v.split('|');const o=S.ordenes.find(x=>x.id===oid);return o?.lineas.find(l=>l.pieza===pz)?.ops.find(x=>x.seq==sq)?.tipo})();const ws=workordersFor(t).filter(x=>x.o.id+'|'+x.l.pieza+'|'+x.w.seq!==v);
-  const PRx=S.M.productos?.items||{};const pzOpts=(art,sel)=>{const f=PRx[String(art||'').trim()];if(!f)return '<option value="">Elegí un artículo</option>';const o=[];f.piezas.forEach(p=>p.ops.forEach(w=>{if(w.tipo===t)o.push(`<option value="${esc(p.pieza+'|'+w.seq)}" ${p.pieza+'|'+w.seq===sel?'selected':''}>${esc(p.pieza)}, paso ${w.seq} (${esc(w.op)})</option>`)}));return o.length?'<option value="">Elegí</option>'+o.join(''):'<option value="">Ninguna pieza de este artículo pasa por esta máquina</option>'};
+  const PRx=S.M.productos?.items||{};const pzOpts=(art,sel)=>{const f=PRx[String(art||'').trim()];if(!f)return '<option value="">Elegí un artículo</option>';const o=[];f.piezas.forEach(p=>p.ops.forEach(w=>{if(w.tipo===t)o.push(`<option value="${esc(p.pieza+'|'+w.seq)}" ${p.pieza+'|'+w.seq===sel?'selected':''}>${esc(p.pieza)}, paso ${esc(w.op)}</option>`)}));return o.length?'<option value="">Elegí</option>'+o.join(''):'<option value="">Ninguna pieza de este artículo pasa por esta máquina</option>'};
   box.innerHTML=X.length?`<p class="note" style="margin:8px 0 4px">Misma cama: el tiempo se reparte entre las órdenes según lo producido. La cantidad de arriba es la de la orden principal.</p>`+X.map((x,i)=>`<div class="row" style="margin-top:6px;align-items:flex-end"><label class="f" style="flex:3 1 220px">Orden ${i+2}<select data-xv="${i}"><option value="">Elegí</option>${ws.map(w=>`<option value="${esc(w.o.id+'|'+w.l.pieza+'|'+w.w.seq)}" ${w.o.id+'|'+w.l.pieza+'|'+w.w.seq===x.v?'selected':''}>OP ${esc(w.o.numero)}  ${esc(w.o.articulo)}  ${esc(w.l.pieza)}  ${esc(w.w.op)}  faltan ${nf(w.falta)}</option>`).join('')}<option value="__fuera" ${x.v==='__fuera'?'selected':''}>Fuera de plan (sin orden)…</option></select></label>${x.v==='__fuera'?`<label class="f" style="flex:2 1 160px">Artículo<input data-xa="${i}" list="dlArtX" autocomplete="off" value="${esc(x.art||'')}"></label><label class="f" style="flex:2 1 160px">Pieza y paso<select data-xp="${i}">${pzOpts(x.art,x.pz)}</select></label>`:''}
    <label class="f" style="flex:0 1 100px">Cantidad<input type="number" min="0" data-xq="${i}" value="${esc(x.q)}"></label><label class="f" style="flex:0 1 80px">Scrap<input type="number" min="0" data-xs="${i}" value="${esc(x.s)}"></label><button class="btn link" data-xd="${i}">quitar</button></div>`).join(''):'';
   if(X.some(x=>x.v==='__fuera')&&!document.getElementById('dlArtX')){const dl=document.createElement('datalist');dl.id='dlArtX';dl.innerHTML=Object.keys(PRx).sort().map(k=>`<option value="${esc(k)}">`).join('');box.appendChild(dl)}
@@ -748,7 +748,7 @@ update(){if(!$('#dia'))return;TT.update();this.fillWO();this.calc();
     prevEnd=Math.max(prevEnd??0,a+(diffMin(e.ini,e.fin)??(+e.min||0)));
     const puedeBorrar=puedeEditReg();const puedeEd=puedeEditReg();const btnEd=puedeEd?`<br><button class="btn link" data-edt="${esc(e._doc)}|${esc(e.id)}">Editar</button>`:'';
     if(e.tipo==='prod'){prodM+=minOp(e);if(e.std_min!=null){stdM+=e.ef_bloque!=null?e.ef_bloque*minOp(e):+e.std_min;stdP+=minOp(e)}const ef=e.ef_bloque!=null?e.ef_bloque:(e.std_min!=null?e.std_min/e.min:null);
-      html+=`<div class="e"><span class="t">${e.ini}–${e.fin}</span><span><b>${esc(e.centro)}</b> ${esc(e.articulo)} ${esc(e.pieza)}, paso ${e.seq}${e.op_numero?` <span class="note">OP ${esc(e.op_numero)}</span>`:' <span class="pill lamp">fuera de plan</span>'}<br><span class="note">${nf(e.qty)} piezas${e.scrap?`, ${nf(e.scrap)} scrap`:''}, ${e.min} min${e.pausa_desc?` (sin ${e.pausa_desc} min de pausa)`:''}${e.simul?` <span class="pill" title="Trabajó en otra máquina al mismo tiempo: la máquina conserva sus ${e.min} min; a la persona se le cuentan ${nf(minOp(e))}">simultáneo, ${nf(minOp(e))} min de la persona</span>`:''}${e.obs?`. ${esc(e.obs)}`:''}</span></span>
+      html+=`<div class="e"><span class="t">${e.ini}–${e.fin}</span><span><b>${esc(e.centro)}</b> ${esc(e.articulo)} ${esc(e.pieza)}, paso ${esc(String(e.paso||e.seq))}${e.op_numero?` <span class="note">OP ${esc(e.op_numero)}</span>`:' <span class="pill lamp">fuera de plan</span>'}<br><span class="note">${nf(e.qty)} piezas${e.scrap?`, ${nf(e.scrap)} scrap`:''}, ${e.min} min${e.pausa_desc?` (sin ${e.pausa_desc} min de pausa)`:''}${e.simul?` <span class="pill" title="Trabajó en otra máquina al mismo tiempo: la máquina conserva sus ${e.min} min; a la persona se le cuentan ${nf(minOp(e))}">simultáneo, ${nf(minOp(e))} min de la persona</span>`:''}${e.obs?`. ${esc(e.obs)}`:''}</span></span>
       <span style="text-align:right">${ef!=null?`<b class="${ef>=.75?'good':ef<.55?'poor':''}"${e.ef_bloque!=null?` title="${esc('Promedio de los '+e.ef_bloque_n+' renglones simultáneos. Este renglón solo: '+pct(e.std_min/e.min))}"`:''}>${pct(ef)}</b>${e.ef_bloque!=null?'<br><span class="note" style="font-size:11px">promedio del bloque</span>':''}`:'<span class="pill">s/std</span>'}${btnEd}${puedeBorrar?`<br><button class="btn link" data-del="${esc(e._doc)}|${esc(e.id)}">Borrar</button>`:''}</span></div>`}
     else{const mo=motivo(e.motivo);if(mo?.categoria!=='pausa')parM+=minOp(e);
       html+=`<div class="e"><span class="t">${e.ini}–${e.fin}</span><span>${esc(mo?.nombre||'Parada')}${e.centro?` <span class="note">${esc(e.centro)}</span>`:''}<br><span class="note">${e.min} min${e.simul?` <span class="pill" title="Al mismo tiempo estuvo produciendo en otra máquina">simultáneo, ${nf(minOp(e))} min de la persona</span>`:''}${e.obs?`. ${esc(e.obs)}`:''}</span></span>
@@ -1649,7 +1649,7 @@ function elegirPasosLanzar(G,titulo,boton){return new Promise(res=>{const m=docu
   m.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="Pasos de la orden"><div class="pzh" style="align-items:center"><h2 style="margin:0">${esc(titulo)}</h2><button class="btn link" data-x>Cancelar</button></div>
    <p class="note" style="margin:8px 0">Destildá los pasos que no van en la orden (por ejemplo, si ya están adelantados o se hicieron fuera de orden). Si destildás todos los pasos de una pieza, esa pieza no entra.</p>
    <div class="row" style="gap:6px;margin:0 0 8px"><button class="btn sec sm" data-lm="1">Marcar todo</button><button class="btn sec sm" data-lm="0">Desmarcar todo</button></div>
-   <div class="dlgb">${G.map(g=>`<div class="ogh">${esc(g.titulo)}</div>`+g.lines.map(X=>X.ops.map(w=>`<label class="orow"><input type="checkbox" checked style="width:auto" data-lp="${esc(g.id+'|'+X.key+'|'+w.seq)}"><span class="t">paso ${esc(w.seq)}</span><span><b>${esc(tipoNombre(w.tipo))}</b> ${esc(w.op)}, ${esc(X.pieza)}</span><span class="n">${nf(X.cant)} pz</span><span></span></label>`).join('')).join('')).join('')}</div>
+   <div class="dlgb">${G.map(g=>`<div class="ogh">${esc(g.titulo)}</div>`+g.lines.map(X=>X.ops.map(w=>`<label class="orow"><input type="checkbox" checked style="width:auto" data-lp="${esc(g.id+'|'+X.key+'|'+w.seq)}"><span class="t">paso ${esc(w.op)}</span><span><b>${esc(tipoNombre(w.tipo))}</b> ${esc(w.op)}, ${esc(X.pieza)}</span><span class="n">${nf(X.cant)} pz</span><span></span></label>`).join('')).join('')).join('')}</div>
    <div class="pzh" style="align-items:center;margin-top:12px"><span class="note" id="lpCnt"></span><span class="row" style="gap:8px"><button class="btn sec" data-x>Cancelar</button><button class="btn" id="lpGo">${esc(boton)}</button></span></div></div>`;
   document.body.appendChild(m);let fin=false;const close=v=>{if(fin)return;fin=true;m.remove();document.removeEventListener('keydown',esc_);res(v)};const esc_=e=>{if(e.key==='Escape')close(null)};document.addEventListener('keydown',esc_);
   const cnt=()=>{const n=m.querySelectorAll('[data-lp]:not(:checked)').length;m.querySelector('#lpCnt').textContent=n?`${n} ${n===1?'paso destildado: no va en la orden':'pasos destildados: no van en la orden'}`:'Todos los pasos incluidos'};cnt();
@@ -2282,7 +2282,7 @@ estado(x){if(!x.inc)return ['','no se carga'];const m=diffMin(x.ini,x.fin);const
 render(){const R=$('#fRes');if(!R)return;const P=S.M.personal?.items||[];const C=S.M.centros?.items||[];const fl=Object.keys(S.M.productos?.items||{}).sort((a,b)=>a.localeCompare(b,'es',{numeric:true}));const M=S.M.motivos?.items||[];
   const ya=entries().filter(e=>e.fecha===this.fecha&&e.operario===this.op).length;
   const opts=(x)=>{const f=S.M.productos?.items?.[x.art];if(!f)return '<option value="">Elegí el artículo</option>';return '<option value="">Elegí</option>'+f.piezas.flatMap(p=>p.ops.map(w=>`<option value="${esc(p.pieza+'|'+w.seq)}" ${x.pz===p.pieza+'|'+w.seq?'selected':''}>${esc(p.pieza)}, ${w.seq} ${esc(w.op)}</option>`)).join('')};
-  const pzT=x=>{if(!x.pz)return '';const [pz,sq]=x.pz.split('|');const w=S.M.productos?.items?.[x.art]?.piezas.find(p=>p.pieza===pz)?.ops.find(o=>o.seq==sq);return pz+(w?' · paso '+w.seq+' '+w.op:'')};
+  const pzT=x=>{if(!x.pz)return '';const [pz,sq]=x.pz.split('|');const w=S.M.productos?.items?.[x.art]?.piezas.find(p=>p.pieza===pz)?.ops.find(o=>o.seq==sq);return pz+(w?' · paso '+w.op:'')};
   const leido=(t,v)=>t&&nrm(t)!==nrm(v||'')?`<div class="note">leído: ${esc(t)}</div>`:'';
   const artT=x=>`<div class="fxt">${x.art?'<b>'+esc(x.art)+'</b>':''}${leido(x.prodTxt,x.art)}</div>`;
   const pzTT=x=>{const r=((x.piezaTxt||'')+(x.paso!=null&&x.paso!==''?' paso '+x.paso:'')).trim();return `<div class="fxt">${x.pz?esc(pzT(x)):''}${x.pz?'':leido(r,'')}</div>`};
@@ -2510,7 +2510,7 @@ autoMaq(){if(!S.canPlan||!this.d)return;const f=this.f;const C=new Set((S.M.cent
     let ks=[];for(const a of A)if(a.yo===p.id&&a.tipo!=='parada'&&a.op_id){ks.push(a.op_id+'|'+a.pieza+'|'+a.seq);for(const e of a.extra||[])if(e.op_id)ks.push(e.op_id+'|'+e.pieza+'|'+e.seq)}
     if(!ks.length&&lastE[p.id])ks=[lastE[p.id].k];const T=[];
     for(const k of [...new Set(ks)]){const [oid,pz,sq]=k.split('|');const o=S.ordenes.find(z=>z.id===oid);if(!o||!abierta(o))continue;const l=o.lineas.find(z=>z.pieza===pz);const w=l?.ops.find(z=>z.seq==sq);if(!w||!tipos.has(w.tipo))continue;const pr=S.prog.get(woKey(oid,pz,w.seq));const q=Math.max(0,l.cant-(pr?pr.qty:0)-(usado[k]||0));if(!q)continue;usado[k]=(usado[k]||0)+q;
-      T.push({ord:k,txt:'OP '+o.numero+' '+o.articulo+' · '+pz+' · paso '+w.seq+' ('+w.op+')',qty:q,seg:w.seg||0})}
+      T.push({ord:k,txt:'OP '+o.numero+' '+o.articulo+' · '+pz+' · paso '+w.op,qty:q,seg:w.seg||0})}
     if(T.length){x.tareas=T;nt+=T.length}}
   this.autoN=n;this.autoT=nt;if(n||nt)this.sucio=true},
 dia(f){return new Date(f+'T12:00:00').toLocaleDateString('es-AR',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'})},
@@ -2528,7 +2528,7 @@ render(){const el=$('#tpA');if(!el||!this.d)return;if(this.autoDe!==this.cargado
     ${P.map(p=>{const x=this.d.items[p.id]||{maq:[],obs:'',aus:false};const m=x.maq||[];const rep=m.filter(Boolean).filter(c=>uso[c]&&uso[c].length>1);const ar=areaDe(p.id,f);const otro=m.find(v=>this.esSec(v));
       return `<tr class="${x.aus?'aus':''}"><td><b>${esc(p.nombre)}</b></td><td class="note">${esc(AREAS_PL[ar]||ar)}</td><td>${hs(p)}</td><td><input type="checkbox" data-aa="${esc(p.id)}" ${x.aus?'checked':''} ${ed?'':'disabled'} style="width:auto" aria-label="${esc(p.nombre)} no viene"></td>
       <td><select data-am="${esc(p.id)}|0" ${ed&&!x.aus?'':'disabled'}>${opt(m[0])}</select></td><td><select data-am="${esc(p.id)}|1" ${ed&&!x.aus?'':'disabled'}>${opt(m[1])}</select></td>
-      <td>${(()=>{const m0=m[0]&&!this.esSec(m[0])?m[0]:'';if(!m0)return `<select disabled style="min-width:200px"><option>${x.aus?'–':'Primero la máquina'}</option></select>`;const ws=workordersFor(centroTipo(m0));const op=ws.map(w=>({v:w.o.id+'|'+w.l.pieza+'|'+w.w.seq,t:`OP ${w.o.numero} ${w.o.articulo} ${w.l.pieza} paso ${w.w.seq} (${w.w.op}) · faltan ${nf(w.falta)}`}));if(x.ord&&!op.some(o=>o.v===x.ord))op.unshift({v:x.ord,t:(x.ordTxt||x.ord)+' (ya no está pendiente)'});
+      <td>${(()=>{const m0=m[0]&&!this.esSec(m[0])?m[0]:'';if(!m0)return `<select disabled style="min-width:200px"><option>${x.aus?'–':'Primero la máquina'}</option></select>`;const ws=workordersFor(centroTipo(m0));const op=ws.map(w=>({v:w.o.id+'|'+w.l.pieza+'|'+w.w.seq,t:`OP ${w.o.numero} ${w.o.articulo} ${w.l.pieza} paso ${w.w.op} · faltan ${nf(w.falta)}`}));if(x.ord&&!op.some(o=>o.v===x.ord))op.unshift({v:x.ord,t:(x.ordTxt||x.ord)+' (ya no está pendiente)'});
         return `<select data-aw="${esc(p.id)}" ${ed&&!x.aus?'':'disabled'} style="min-width:200px;max-width:320px"><option value="">${op.length?'– sin orden –':'No hay órdenes pendientes'}</option>${op.map(o=>`<option value="${esc(o.v)}" ${o.v===x.ord?'selected':''}>${esc(o.t)}</option>`).join('')}</select>`})()}</td>
       <td><input data-ao="${esc(p.id)}" value="${esc(x.obs||'')}" placeholder="ej. OP 874, cambio de formato" ${ed?'':'disabled'} style="min-width:180px"></td>
       <td>${x.auto&&this.sucio?`<span class="pill lamp" title="Se completó solo con la máquina donde está ahora o la de su último registro. Guardá para confirmarlo.">${esc(x.auto)}</span> `:''}${otro&&otro!=='@'+ar?`<span class="pill">va a ${esc(this.lbl(otro))}</span> `:''}${rep.length?`<span class="pill lamp">${esc(rep.join(', '))} compartida con ${esc(rep.flatMap(c=>uso[c].filter(i=>i!==p.id).map(persona)).join(', '))}</span>`:''}</td></tr>`}).join('')}</table></div></div>`;
@@ -2552,7 +2552,7 @@ detalle(){const P=this.gente(this.f);const hh=m=>String(Math.floor(m/60)%24).pad
   for(const p of P){const x=this.d.items[p.id]||{};const sec=areaDe(p.id,this.f);const maq=(x.maq||[]).filter(Boolean).map(v=>this.lbl(v));const tt=(x.tareas||[]).filter(z=>z.ord&&(+z.qty||0)>0);
     if(!(sec==='taller'||maq.length||x.aus||x.obs||x.ord||tt.length))continue;let T=[],used=0,disp=0;
     if(!x.aus&&tt.length&&typeof this.calc==='function'){const C=this.calc(p.id);used=C.used;disp=C.disp;T=C.rows.filter(r=>r.z.ord&&(+r.z.qty||0)>0).map(r=>{const [oid,pz,sq]=String(r.z.ord).split('|');const o=(S.ordenes||[]).find(z=>z.id===oid);const w=o?.lineas.find(l=>l.pieza===pz)?.ops.find(z=>z.seq==sq);
-      return {hor:hh(r.ini)+'–'+hh(r.fin),op:o?'OP '+o.numero:'',art:o?o.articulo:'',pieza:pz||r.z.txt||'',oper:w?w.op+' (paso '+w.seq+')':'',qty:+r.z.qty||0,hs:r.z.seg?durH(r.min):'s/tiempo'}})}
+      return {hor:hh(r.ini)+'–'+hh(r.fin),op:o?'OP '+o.numero:'',art:o?o.articulo:'',pieza:pz||r.z.txt||'',oper:w?w.op:'',qty:+r.z.qty||0,hs:r.z.seg?durH(r.min):'s/tiempo'}})}
     out.push({nombre:p.nombre,leg:p.legajo||'',maq,aus:!!x.aus,ord:x.ordTxt||'',obs:x.obs||'',T,used,disp,hx:+x.hx||0})}
   return out},
 resumen(D){const C=(S.M.centros?.items||[]).map(c=>c.codigo);const act=D.filter(r=>!r.aus);const usadas=new Set(act.flatMap(r=>r.maq));const used=act.reduce((a,r)=>a+r.used,0),disp=act.reduce((a,r)=>a+r.disp,0);
@@ -2789,7 +2789,7 @@ render(){const M=$('#main');if(!M)return;{const dg=this.diag();if(dg){M.innerHTM
   const enc=this.mismo(mio)?mio:null;const multi=C.length>1;
   const infoUna=({c})=>{const {o,l,w}=c;const p=S.prog.get(woKey(o.id,l.pieza,w.seq));const h=p?p.qty:0;const falta=Math.max(0,l.cant-h);const i=l.ops.indexOf(w);
     return multi?`<div class="opline"><div><b>OP ${esc(o.numero)}</b> ${esc(o.articulo)}<br><span>${esc(l.pieza)}, ${esc(w.op)}</span></div><div style="text-align:right"><b>${nf(falta)}</b><br><span>faltan de ${nf(l.cant)}</span></div></div>`
-    :`<div class="opt">${esc(tipoNombre(ALT?'LA':w.tipo))} <span>${esc(ALT?ALT.op:w.op)}</span></div><div class="ops">OP ${esc(o.numero)}, ${esc(o.articulo)}</div><div class="opp">${esc(l.pieza)} <span class="note">paso ${w.seq} de ${l.ops.length}</span></div>
+    :`<div class="opt">${esc(tipoNombre(ALT?'LA':w.tipo))} <span>${esc(ALT?ALT.op:w.op)}</span></div><div class="ops">OP ${esc(o.numero)}, ${esc(o.articulo)}</div><div class="opp">${esc(l.pieza)} <span class="note">ruta: ${l.ops.map(x=>x.seq==w.seq?'<b>'+esc(x.op)+'</b>':esc(x.op)).join(' › ')}</span></div>
      <div class="opnums"><div><b>${nf(l.cant)}</b><span>pedidas</span></div><div><b>${nf(h)}</b><span>hechas</span></div><div><b class="${falta?'':'good'}">${nf(falta)}</b><span>faltan</span></div></div>
      <p class="note" style="margin:6px 0 0">${(ALT?ALT.seg:w.seg)?`Estándar ${nf(3600/(ALT?ALT.seg:w.seg))} por hora. `:''}Viene de ${l.ops[i-1]?esc(l.ops[i-1].op):'materia prima'}, sigue en ${l.ops[i+1]?esc(l.ops[i+1].op):'pintura'}.</p><a class="btn link" style="padding-left:0" href="#ot/p/${encodeURIComponent(o.id)}/${o.lineas.indexOf(l)}">Ver todas las operaciones de esta pieza</a>`};
   const info=`<div class="opcard">${ALT?`<p style="margin:0 0 8px"><span class="pill lamp">proceso alternativo</span> <b>Láser en lugar de ${esc(ALT.reemp)}</b>. Lo que cortes acá se descuenta de la guillotina y sigue al paso siguiente.</p>`:''}${multi?`<div class="opt">${esc(tipoNombre(tipo))} <span>cama compartida</span></div><p class="note" style="margin:4px 0 8px">${C.length} órdenes en la misma tarea. El tiempo se reparte entre ellas según lo producido.</p>`:''}${C.map(infoUna).join('')}
@@ -3421,8 +3421,8 @@ editar(e){if(!puedeEditReg()){toast('Necesitás el permiso Editar y borrar regis
   document.body.appendChild(m);m.onclick=ev=>{if(ev.target===m||ev.target.hasAttribute('data-x'))m.remove()};
   const k0=e.op_id?[e.op_id,e.pieza,e.seq].join('|'):'';
   const fillWO=()=>{const sel=$('#eWO');if(!sel)return;const prev=sel.value||k0;const t=centroTipo($('#eMq').value);const ws=workordersFor(t);
-    const opts=ws.map(x=>({v:[x.o.id,x.l.pieza,x.w.seq].join('|'),txt:`OP ${x.o.numero}  ${x.o.articulo}  ${x.l.pieza}  paso ${x.w.seq} (${x.w.op})  faltan ${nf(x.falta)}`}));
-    if(k0&&!opts.some(x=>x.v===k0))opts.unshift({v:k0,txt:`OP ${e.op_numero||''}  ${e.articulo||''}  ${e.pieza||''}  paso ${e.seq} (${e.paso||''})  (la actual)`});
+    const opts=ws.map(x=>({v:[x.o.id,x.l.pieza,x.w.seq].join('|'),txt:`OP ${x.o.numero}  ${x.o.articulo}  ${x.l.pieza}  paso ${x.w.op}  faltan ${nf(x.falta)}`}));
+    if(k0&&!opts.some(x=>x.v===k0))opts.unshift({v:k0,txt:`OP ${e.op_numero||''}  ${e.articulo||''}  ${e.pieza||''}  paso ${e.paso||e.seq}  (la actual)`});
     sel.innerHTML=opts.map(x=>`<option value="${esc(x.v)}">${esc(x.txt)}</option>`).join('')+'<option value="__fp">Sin orden (fuera de plan): elegir artículo…</option>';sel.value=[...sel.options].some(o=>o.value===prev)?prev:'__fp';togFP()};
   /* sin orden: artículo, pieza y operación del listado de operaciones */
   const fpArt=()=>S.M.productos?.items?.[($('#eFa')?.value||'').trim().toUpperCase()]||S.M.productos?.items?.[($('#eFa')?.value||'').trim()];
@@ -3454,7 +3454,7 @@ function detalleMaquina(id){const a=(S.activas||[]).find(x=>x.id===id);if(!a||!a
   let tarea='',ritmo='';
   if(a.tipo==='parada'){tarea=`<div class="opcard warn"><h3 style="margin:0">En parada: ${esc(motivo(a.motivo)?.nombre||'')}</h3><p class="note" style="margin:4px 0 0">Desde las ${esc(a.ini)}, hace ${durTxt(transcurrido(a))}.${a.op_numero?` Estaba trabajando en la OP ${esc(a.op_numero)}.`:''}</p></div>`}
   if(c){const {o,l,w}=c;const p=S.prog.get(woKey(o.id,l.pieza,w.seq));const h=p?p.qty:0;const falta=Math.max(0,l.cant-h);const i=l.ops.indexOf(w);const pzh=w.seg?3600/w.seg:null;
-    tarea+=`<div class="opcard"><div class="pzh"><span class="opt" style="font-size:20px">${esc(tipoNombre(w.tipo))} <span>${esc(w.op)}</span></span><span class="note">paso ${w.seq} de ${l.ops.length}</span></div>
+    tarea+=`<div class="opcard"><div class="pzh"><span class="opt" style="font-size:20px">${esc(tipoNombre(w.tipo))} <span>${esc(w.op)}</span></span><span class="note">ruta: ${l.ops.map(x=>x.seq==w.seq?'<b>'+esc(x.op)+'</b>':esc(x.op)).join(' › ')}</span></div>
      <div class="ops">OP ${esc(o.numero)}, ${esc(o.articulo)}${o.prioridad==='urgente'?' <span class="pill lamp">urgente</span>':''}</div><div class="opp">${esc(l.pieza)}${l.codigo?` <span class="note">${esc(l.codigo)}</span>`:''}</div>
      <div class="opnums"><div><b>${nf(l.cant)}</b><span>pedidas</span></div><div><b>${nf(h)}</b><span>hechas antes</span></div><div><b>${nf(falta)}</b><span>faltan</span></div></div>
      <p class="note" style="margin:8px 0 0">${pzh?`Estándar ${nf(pzh)} piezas por hora. `:'Sin tiempo estándar cargado. '}Viene de ${l.ops[i-1]?esc(l.ops[i-1].op):'materia prima'}, sigue en ${l.ops[i+1]?esc(l.ops[i+1].op):'pintura'}. Requerida ${fmtD(o.fecha_req)}.</p>
@@ -3519,8 +3519,8 @@ function corregirActiva(a){if(!puedeEditReg()){toast('Necesitás el permiso Edit
   document.body.appendChild(m);m.onclick=e=>{if(e.target===m||e.target.hasAttribute('data-x'))m.remove()};
   const keyDe=(o,l,w)=>[o.id,o.lineas.indexOf(l),w.seq];
   const fillO=()=>{const sel=$('#crO');if(!sel)return;const mq=$('#crM').value;const t=mq?centroTipo(mq):null;const prev=sel.value||k0;const ws=workordersFor(t);
-    const opts=ws.map(x=>({v:keyDe(x.o,x.l,x.w).map(String).join('|'),txt:`OP ${x.o.numero}  ${x.o.articulo}  ${x.l.pieza}  paso ${x.w.seq} (${x.w.op})  faltan ${nf(x.falta)}`}));
-    if(c0&&!opts.some(x=>x.v===k0)&&(!t||c0.w.tipo===t))opts.unshift({v:k0,txt:`OP ${c0.o.numero}  ${c0.o.articulo}  ${c0.l.pieza}  paso ${c0.w.seq} (${c0.w.op})  (la actual)`});
+    const opts=ws.map(x=>({v:keyDe(x.o,x.l,x.w).map(String).join('|'),txt:`OP ${x.o.numero}  ${x.o.articulo}  ${x.l.pieza}  paso ${x.w.op}  faltan ${nf(x.falta)}`}));
+    if(c0&&!opts.some(x=>x.v===k0)&&(!t||c0.w.tipo===t))opts.unshift({v:k0,txt:`OP ${c0.o.numero}  ${c0.o.articulo}  ${c0.l.pieza}  paso ${c0.w.op}  (la actual)`});
     sel.innerHTML=`<option value="">${opts.length?'Elegí la orden de trabajo':'No hay órdenes pendientes para '+esc(t?tipoNombre(t):'esa máquina')}</option>`+opts.map(x=>`<option value="${esc(x.v)}">${esc(x.txt)}${x.v===k0?' ✓':''}</option>`).join('');
     if(opts.some(x=>x.v===prev))sel.value=prev};
   const aviso=()=>{const mq=$('#crM').value;const oc=mq?ocupada(mq):[];const msgs=[];if(oc.length)msgs.push(`Ojo: en ${mq} ya figura ${oc.join(', ')} trabajando.`);
@@ -5408,7 +5408,7 @@ function planRemapOP(o,lineas){const U=s=>String(s??'').trim().toUpperCase();con
     if(d===undefined)continue;out.push({doc:p.id,id:it.id,pieza:it.pieza,paso:base,antes:it.seq,seq:d,qty:+it.qty||0})}
   return out}
 function textoRemap(RM){const g={};for(const r of RM){const k=r.pieza+'|'+r.paso+'|'+r.antes+'|'+r.seq;const x=g[k]=g[k]||{...r,n:0,q:0};x.n++;x.q+=r.qty}
-  return Object.values(g).map(x=>'· '+x.pieza+', '+x.paso+' (cargado como paso '+x.antes+'): '+nf(x.q)+' u. en '+x.n+(x.n===1?' registro':' registros')+(x.seq==null?' → quedan fuera de la ruta (esa operación ya no está)':' → pasan al paso '+x.seq)).join('\n')}
+  return Object.values(g).map(x=>'· '+x.pieza+', '+x.paso+' (cargado como paso '+x.antes+'): '+nf(x.q)+' u. en '+x.n+(x.n===1?' registro':' registros')+(x.seq==null?' → quedan fuera de la ruta (esa operación ya no está)':' → pasan a su paso '+x.paso)).join('\n')}
 async function aplicarRemapOP(RM){const by={};for(const r of RM)(by[r.doc]=by[r.doc]||[]).push(r);let n=0;
   for(const [d,L] of Object.entries(by))await mutarParte(d,a=>{for(const r of L){const it=a.find(z=>z.id===r.id);if(!it)continue;it.seqAntes=it.seq;it.seq=r.seq;if(r.seq==null)it.fuera_ruta=true;n++}});return n}
 async function actualizarRutaOP(o){const cambios=[];const lineas=JSON.parse(JSON.stringify(o.lineas));let conAvance=false;
@@ -5970,7 +5970,7 @@ const MT={tab:null,F:null,verTodos:false,sec:null,
       <div class="row" style="margin-top:10px;align-items:end"><label class="f" style="flex:0 1 220px">Preventivo cada (horas de uso)<input type="number" id="vH" value="${mx.cadaH??''}" placeholder="${pl?pl.cadaH:''} (general)"></label><button class="btn sec" id="vHs">Guardar</button></div>`:''}</div>`;
     document.body.appendChild(m);m.onclick=e=>{if(e.target===m||e.target.hasAttribute('data-x'))m.remove()};if(!ed)return;
     const saveMx=async f=>{const it=JSON.parse(JSON.stringify(S.M.matrices?.items||MATRICES_DEF));const x=it.find(z=>z.n===n);f(x);try{await S.db.doc('maestro/matrices').set({items:it,actualizado:new Date().toISOString()});toast('Guardado');m.remove();setTimeout(()=>this.vincModal(n),300)}catch(e){toast('No se pudo guardar')}};
-    $('#vA').onchange=()=>{const pr=P[$('#vA').value.trim()];$('#vP').innerHTML=pr?(pr.piezas||[]).flatMap(pz=>(pz.ops||[]).filter(w=>w.tipo==='BA').map(w=>`<option value="${esc(pz.pieza)}|${w.seq}">${esc(pz.pieza)} · paso ${w.seq} (${esc(w.op)})</option>`)).join('')||'<option value="">Esa pieza no pasa por balancín</option>':'<option value="">No existe ese artículo</option>'};
+    $('#vA').onchange=()=>{const pr=P[$('#vA').value.trim()];$('#vP').innerHTML=pr?(pr.piezas||[]).flatMap(pz=>(pz.ops||[]).filter(w=>w.tipo==='BA').map(w=>`<option value="${esc(pz.pieza)}|${w.seq}">${esc(pz.pieza)} · paso ${esc(w.op)}</option>`)).join('')||'<option value="">Esa pieza no pasa por balancín</option>':'<option value="">No existe ese artículo</option>'};
     $('#vGo').onclick=()=>{const a=$('#vA').value.trim(),v=$('#vP').value;if(!a||!v){toast('Elegí artículo, pieza y paso');return}const [pieza,seq]=v.split('|');saveMx(x=>{x.vinc=[...(x.vinc||[]).filter(z=>!(z.art===a&&z.pieza===pieza&&z.seq==seq)),{art:a,pieza,seq:+seq}];x.vincNo=(x.vincNo||[]).filter(k=>k!==a+'|'+pieza+'|'+seq)})};
     m.querySelectorAll('[data-vq]').forEach(b=>b.onclick=()=>{const v=V[+b.dataset.vq];const k=v.art+'|'+v.pieza+'|'+v.seq;saveMx(x=>{x.vinc=(x.vinc||[]).filter(z=>!(z.art===v.art&&z.pieza===v.pieza&&z.seq==v.seq));if(v.auto)x.vincNo=[...new Set([...(x.vincNo||[]),k])]})});
     $('#vHs').onclick=()=>{const h=$('#vH').value;saveMx(x=>{if(h==='')delete x.cadaH;else x.cadaH=+h})}},
@@ -6467,6 +6467,6 @@ route();
 })();
 </script>
 <script src="reporte.js"></script>
-<script src="planificacion-taller.js?v=2026120903"></script>
+<script src="planificacion-taller.js?v=2026120904"></script>
 </body>
 </html>
