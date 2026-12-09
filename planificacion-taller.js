@@ -21,6 +21,21 @@
     var render0=ASG.render, filas0=ASG.filas;
 
     ASG.tareas=function(pid){var x=this.it(pid);x.tareas=x.tareas||[];return x.tareas};
+    /* paso anterior (2026-12-08): cada tarea necesita que la pieza ya haya pasado por la operación previa de su ruta, o que esa operación esté asignada antes (en días anteriores o en este plan, terminando antes que esta tarea) */
+    ASG.planesPrevios=function(){var self=this,f=this.f;if(this._pp&&this._pp.f===f)return this._pp.d;this._pp={f:f,d:null};
+      (async function(){var out=[];var d=today(),n=0;while(d<f&&n<10){try{var x=await self.leer(d);if(x)out.push(x)}catch(e){}d=self.proxHabil(d);n++}if(self._pp&&self._pp.f===f){self._pp.d=out;if(self.f===f&&document.getElementById('tpA'))self.render()}})();return null};
+    ASG._tl=function(){if(this._tlc)return this._tlc;var self=this,por={},fin={};for(var pid in this.d.items){var x=this.d.items[pid];if(!x||x.aus||!(x.tareas||[]).length)continue;var SM=this.semana(pid);
+        SM.segs.forEach(function(s){var sg=+s.z.seg||0;if(!sg)return;(por[s.z.ord]=por[s.z.ord]||[]).push({dia:s.dia,t:s.fin,q:s.min*60/sg})});
+        (x.tareas||[]).forEach(function(z,i){if(z._fin)fin[pid+'#'+i]={dia:z._fin.dia,t:z._fin.t}})}
+      return this._tlc={por:por,fin:fin}};
+    ASG.faltaPrevio=function(pid,i){var x=this.d.items[pid];var z=x&&(x.tareas||[])[i];if(!z||!(+z.qty>0))return null;var r=wo(z.ord);if(!r.w||!r.l)return null;
+      var ops=r.l.ops.slice().sort(function(a,b){return a.seq-b.seq});var ix=-1;ops.forEach(function(w,j){if(w.seq==r.w.seq)ix=j});if(ix<=0)return null;var pw=ops[ix-1];
+      var kP=r.o.id+'|'+r.l.pieza+'|'+pw.seq;var gP=S.prog.get(woKey(r.o.id,r.l.pieza,pw.seq)),gT=S.prog.get(woKey(r.o.id,r.l.pieza,r.w.seq));
+      var disp=Math.max(0,(gP?gP.qty:0)-(gT?gT.qty:0));
+      var ant=0;(this.planesPrevios()||[]).forEach(function(D){for(var k in (D.items||{})){if(D.items[k].aus)continue;(D.items[k].tareas||[]).forEach(function(t){if(t.ord===kP)ant+=+t.qty||0})}});ant=Math.min(ant,faltaDe(kP));
+      var T=this._tl();var fz=T.fin[pid+'#'+i];if(!fz)return null;var antes=function(a){return a.dia<fz.dia||(a.dia===fz.dia&&a.t<=fz.t+0.5)};
+      var plan=0,nec=0;(T.por[kP]||[]).forEach(function(s){if(antes(s))plan+=s.q});(T.por[z.ord]||[]).forEach(function(s){if(antes(s))nec+=s.q});
+      plan=Math.round(plan);nec=Math.round(nec);if(nec<=disp+ant+plan)return null;return {op:pw.op,seq:pw.seq,disp:disp,ant:ant,plan:plan,necesita:nec}};
     ASG.planOtros=function(key,pid,idx){var s=0;for(var k in this.d.items){var t=this.d.items[k].tareas||[];if(this.d.items[k].aus)continue;t.forEach(function(z,i){if(z.ord===key&&!(k===pid&&i===idx))s+=+z.qty||0})}return s};
     /* dos máquinas a la vez (ej. TO1 + TO2 con el mismo operario, desde 2026-12-07): las tareas se reparten entre las dos y corren en paralelo. Cada tarea va a la máquina de su tipo; si las dos sirven, a la que se libera primero. */
     ASG.lanes=function(pid){var self=this;var x=this.d.items[pid]||{};var ms=(x.maq||[]).filter(function(m){return m&&!self.esSec(m)});var T=x.tareas||[];if(ms.length<2)return {n:1,ms:ms,of:T.map(function(){return 0})};
@@ -64,16 +79,16 @@
       var _rs=function(){if(Math.abs(window.scrollY-_sy)>2)window.scrollTo(0,_sy);_sc.forEach(function(a){a[0].scrollTop=a[1]})};setTimeout(_rs,0);requestAnimationFrame(_rs);
       render0.apply(this,arguments);
       var el=document.getElementById('tpA');if(!el||!this.d)return;
-      var self=this,f=this.f,ed=!!S.canPlan,P=this.gente(f).filter(function(p){var x=self.d.items[p.id];if(x&&x.aus)return false;return areaDe(p.id,f)==='taller'||!!(x&&(x.maq||[]).some(function(m){return m&&!self.esSec(m)}))});
+      this._tlc=null;var nFP=0;var self=this,f=this.f,ed=!!S.canPlan,P=this.gente(f).filter(function(p){var x=self.d.items[p.id];if(x&&x.aus)return false;return areaDe(p.id,f)==='taller'||!!(x&&(x.maq||[]).some(function(m){return m&&!self.esSec(m)}))});
       var tot={used:0,disp:0},html=P.map(function(p){
         var x=self.d.items[p.id]||{maq:[]};var maqs=(x.maq||[]).filter(function(m){return m&&!self.esSec(m)});
         var C=self.calc(p.id);tot.used+=C.used;tot.disp+=C.disp;var pct=C.disp?C.used/C.disp:0;
         var cls=pct>1.02?'bad':(pct>=0.9?'ok':'');
         var opts=[];maqs.forEach(function(m){workordersFor(centroTipo(m)).forEach(function(w){var k=w.o.id+'|'+w.l.pieza+'|'+w.w.seq;if(opts.some(function(o){return o.k===k}))return;
           var libre=Math.max(0,w.falta-self.planOtros(k,p.id,-1));opts.push({k:k,t:m+' · OP '+w.o.numero+' '+w.o.articulo+' '+w.l.pieza+' paso '+w.w.seq+' ('+w.w.op+') · faltan '+nfx(libre)+(w.w.seg?'':' · sin tiempo'),libre:libre,seg:w.w.seg||0})})});
-        var filas=C.rows.map(function(r,i){var z=r.z;var falta=faltaDe(z.ord),otros=self.planOtros(z.ord,p.id,i);var sobra=(+z.qty||0)>Math.max(0,falta-otros);
+        var filas=C.rows.map(function(r,i){var z=r.z;var falta=faltaDe(z.ord),otros=self.planOtros(z.ord,p.id,i);var sobra=(+z.qty||0)>Math.max(0,falta-otros);var fp=null;try{fp=self.faltaPrevio(p.id,i)}catch(e){console.error(e)}if(fp)nFP++;
           var SM=self.semana(p.id),zf=z._fin;var s0=SM.segs.filter(function(s){return s.z===z})[0];var hor=s0&&s0.di>0?diaCorto(s0.dia)+' '+reloj(s0.ini)+' → <b>'+diaCorto(zf.dia)+' '+reloj(zf.t)+'</b>':zf&&zf.di>0?reloj(r.ini)+' → <b>'+diaCorto(zf.dia)+' '+reloj(zf.t)+'</b>':reloj(r.ini)+'–'+reloj(r.fin);
-          return '<tr><td class="note">'+(r.maq?'<b>'+escx(r.maq)+'</b> ':'')+hor+'</td><td>'+escx(z.txt||txtDe(z.ord))+(sobra?' <span class="pill lamp">más de lo que falta ('+nfx(Math.max(0,falta-otros))+')</span>':'')+'</td>'+
+          return '<tr><td class="note">'+(r.maq?'<b>'+escx(r.maq)+'</b> ':'')+hor+'</td><td>'+escx(z.txt||txtDe(z.ord))+(sobra?' <span class="pill lamp">más de lo que falta ('+nfx(Math.max(0,falta-otros))+')</span>':'')+(fp?' <span class="pill bad" title="'+escx('Para esta tarea hacen falta '+nfx(fp.necesita)+' piezas que ya hayan pasado por el paso '+fp.seq+' ('+fp.op+'). Hay '+nfx(fp.disp)+' hechas esperando, '+nfx(fp.ant)+' asignadas en días anteriores y '+nfx(fp.plan)+' asignadas en este plan antes de que termine esta tarea.')+'">falta el paso '+fp.seq+' ('+escx(fp.op)+'): alcanza para '+nfx(fp.disp+fp.ant+fp.plan)+' de '+nfx(fp.necesita)+'</span>':'')+'</td>'+
             '<td><input type="number" min="0" step="1" data-tq="'+escx(p.id)+'|'+i+'" value="'+(+z.qty||0)+'" '+(ed?'':'disabled')+' style="width:90px"></td>'+
             '<td>'+(z.seg?hm(r.min)+' h':'<span class="pill bad">sin tiempo</span>')+'</td><td>'+(ed?'<span class="ordb"><button class="btn" data-tu="'+escx(p.id)+'|'+i+'" title="Subir (hacer antes)">▲</button><button class="btn" data-td="'+escx(p.id)+'|'+i+'" title="Bajar (hacer después)">▼</button></span> <button class="btn link" data-tx="'+escx(p.id)+'|'+i+'">quitar</button>':'')+'</td></tr>'}).join('');
         var add=ed?(maqs.length?(opts.length?'<select data-ta="'+escx(p.id)+'" style="min-width:260px;max-width:520px"><option value="">+ Agregar tarea…</option>'+opts.map(function(o){return '<option value="'+escx(o.k)+'">'+escx(o.t)+'</option>'}).join('')+'</select>':'<span class="note">No hay órdenes pendientes para '+escx(maqs.join(' / '))+'</span>'):'<span class="note">Asignale primero una máquina</span>'):'';
@@ -86,7 +101,7 @@
       var box=document.createElement('div');box.className='panel';box.id='ptlBox';
       box.innerHTML='<style>.ptl{border:1px solid var(--line,#dedad0);border-radius:10px;padding:10px 12px;margin:8px 0}.ptlbar{height:8px;background:#ece8df;border-radius:5px;overflow:hidden;margin-top:6px}.ptlbar i{display:block;height:100%}</style>'+
         '<div class="row" style="justify-content:space-between;align-items:flex-end"><h3 style="margin:0">Plan del día por persona · Taller</h3><span class="note">Total planificado <b>'+hm(tot.used)+'</b> de '+hm(tot.disp)+' h ('+(tot.disp?Math.round(tot.used/tot.disp*100):0)+'%)</span></div>'+
-        (self.d.arrastre?'<p class="note" style="margin:6px 0;padding:8px 10px;border:1px solid var(--lamp,#e0a800);border-radius:6px"><b>Traído del plan del '+escx(diaCorto(self.d.arrastre.desde))+'</b>: este día no tenía plan propio, así que se cargó lo que ese plan dejaba para hoy en adelante ('+self.d.arrastre.tareas+' tareas), descontando lo que ya se hizo. Revisalo y tocá <b>Guardar</b> para dejarlo como plan del día.</p>':'')+
+        (nFP?'<p class="note" style="margin:6px 0;padding:8px 10px;border:1px solid #c43f2c;border-radius:6px"><b>'+nFP+(nFP===1?' tarea no tiene':' tareas no tienen')+' su paso anterior listo</b>: la pieza todavía no pasó por la operación previa de la ruta, ni esa operación está asignada antes. Están marcadas en rojo; pasá el mouse por la marca para ver el detalle.</p>':'')+(self.d.arrastre?'<p class="note" style="margin:6px 0;padding:8px 10px;border:1px solid var(--lamp,#e0a800);border-radius:6px"><b>Traído del plan del '+escx(diaCorto(self.d.arrastre.desde))+'</b>: este día no tenía plan propio, así que se cargó lo que ese plan dejaba para hoy en adelante ('+self.d.arrastre.tareas+' tareas), descontando lo que ya se hizo. Revisalo y tocá <b>Guardar</b> para dejarlo como plan del día.</p>':'')+
         '<p class="note" style="margin:6px 0">Elegí las tareas de cada persona en orden: la cantidad propuesta es todo lo que falta de la orden; si no entra en la jornada (7 h 35 min netas, de 06:00 a 14:00 con desayuno de 10:25 a 10:50) sigue los días hábiles siguientes, como se ve en la semana de abajo. Las horas salen del tiempo por pieza de la ruta. Si la persona maneja dos máquinas a la vez, las tareas se reparten entre las dos y corren en paralelo. Se guarda con el botón Guardar de arriba.</p>'+html;
       el.appendChild(box);
       /* Gantt de la semana: cada persona con sus tareas estiradas en los días que llevan */
