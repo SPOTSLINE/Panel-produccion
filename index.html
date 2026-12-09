@@ -420,6 +420,8 @@ function camasMismaMaq(E){const by={};for(const e of E)if(e.tipo==='prod'&&e.fec
 /* Una persona en dos máquinas a la vez: cada máquina conserva sus minutos (eficiencia por máquina), pero a la persona
    se le cuentan una sola vez. min_op = minutos de la persona en ese registro (el tiempo compartido se reparte entre los registros). */
 const minOp=e=>e.min_op!=null?e.min_op:(+e.min||0);
+/* estándar que cuenta para el OEE de la persona/planta: en un bloque simultáneo, el promedio del bloque por los minutos de la persona (2026-12-09) */
+const stdEf=e=>e.ef_bloque!=null?e.ef_bloque*minOp(e):(+e.std_min||0);
 function simultaneas(E){const by={};const esPar=e=>e.tipo==='parada'&&motivo(e.motivo)?.categoria!=='pausa';
   for(const e of E)if((e.tipo==='prod'||esPar(e))&&e.operario){const k=e.fecha+'|'+e.operario;(by[k]=by[k]||[]).push(e)}
   for(const L of Object.values(by)){if(L.length<2||!L.some(e=>e.tipo==='prod'))continue;const U={};for(const e of L){const gg=e.grupo||e.grupoAuto;const k=gg?'g|'+gg:'i|'+e._doc+'|'+e.id;(U[k]=U[k]||[]).push(e)}
@@ -522,7 +524,7 @@ update(){
   const abiertas=S.ordenes.filter(abierta);
   const pend=pendientesPorTipo();const hsTot=Object.values(pend).reduce((a,x)=>a+x.hs,0);
   const desde=addDays(today(),-6);const E=entries().filter(e=>e.fecha>=desde);
-  const prod=E.filter(e=>e.tipo==='prod');const real=prod.reduce((a,e)=>a+(+e.min||0),0),std=prod.reduce((a,e)=>a+(+e.std_min||0),0);
+  const prod=E.filter(e=>e.tipo==='prod');const real=prod.reduce((a,e)=>a+minOp(e),0),std=prod.reduce((a,e)=>a+stdEf(e),0);
   const par=E.filter(e=>e.tipo==='parada'&&motivo(e.motivo)?.categoria!=='pausa').reduce((a,e)=>a+(+e.min||0),0);
   const T=S.M.centros?.tipos||{};
   const rows=Object.entries(pend).filter(([,x])=>x.hs>0.01||x.sin).map(([t,x])=>{const cap=(T[t]?.puestos||1)*(T[t]?.horas_dia||7.5);return {t,hs:x.hs,dias:x.hs/cap,sin:x.sin}}).sort((a,b)=>b.dias-a.dias);
@@ -931,7 +933,7 @@ function tvHoras(items,a,valor){const c=cfgA(a);const h0=Math.floor(toMin(c.ini)
   for(const e of items){const i=toMin(e.ini),d=+e.min||0;if(i==null||!d)continue;for(const x of H){const a0=x.h*60,ov=Math.max(0,Math.min(a0+60,i+d)-Math.max(a0,i));if(ov)x.v+=valor(e)*ov/d}}return H}
 /* datos del día de cada área, con las mismas cuentas que la Línea del día de cada pantalla */
 function tvTaller(){const c=cfgA('taller');const f=today();const E=entries().filter(e=>e.fecha===f);const prod=E.filter(e=>e.tipo==='prod');
-  let std=0,stdR=0,qty=0,par=0;for(const e of E){if(e.tipo==='prod'){qty+=+e.qty||0;if(e.std_min!=null){std+=+e.std_min;stdR+=+e.min||0}}else if(motivo(e.motivo)?.categoria!=='pausa')par+=+e.min||0}
+  let std=0,stdR=0,qty=0,par=0;for(const e of E){if(e.tipo==='prod'){qty+=+e.qty||0;if(e.std_min!=null){std+=stdEf(e);stdR+=minOp(e)}}else if(motivo(e.motivo)?.categoria!=='pausa')par+=+e.min||0}
   const turno=Math.max(0,(diffMin(c.ini,c.fin)||0)-(c.pausa||0));const ops=personalDeArea('taller',f).filter(p=>!(S.horas&&estadoHoras(p.id,f)?.aus));const auto=Math.round(ops.length*turno/60*(c.ef||.75)*10)/10;
   const A=activasVivas();
   return {a:'taller',nombre:'Fábrica',unid:'horas estándar',dec:1,obj:c.fijo??auto,ok:std/60,ef:stdR?std/stdR:null,kpis:[[nf(qty),'piezas'],[nf(par/60,1),'hs de parada'],[String(A.filter(x=>x.tipo!=='parada').length),'trabajando ahora']],
@@ -1058,8 +1060,8 @@ const OEE_SEM={meta:0.8,verde:0.9};
 function npMaxTaller(){const v=S.P.objetivos?.taller?.npMax;return v!=null&&v!==''&&isFinite(+v)?+v:0.10}
 function semCol(x){return x==null?'':x>=OEE_SEM.verde?'g':x>=OEE_SEM.meta?'y':'r'}
 function semTaller(ws){ws=ws||GR.weekStart(today());const we=addDays(ws,6);const hoy=today();const E=entries().filter(e=>e.fecha>=ws&&e.fecha<=we);
-  const nuevo=()=>({p:0,s:0,prod:0,np:{preparacion:0,parada:0,auxiliar:0},sinreg:0,mot:{}});const D={},O={};const add=(x,e)=>{const mm=+e.min||0;
-    if(e.tipo==='prod'){x.prod+=mm;if(e.std_min!=null){x.p+=mm;x.s+=+e.std_min}}else if(e.tipo==='parada'){const m=motivo(e.motivo);const c=m?.categoria||'parada';if(c==='pausa')return;const k=NP_CAT[c]?c:'parada';x.np[k]+=mm;const n=m?.nombre||'Parada';x.mot[n]=(x.mot[n]||0)+mm}};
+  const nuevo=()=>({p:0,s:0,prod:0,np:{preparacion:0,parada:0,auxiliar:0},sinreg:0,mot:{}});const D={},O={};const add=(x,e)=>{const mm=minOp(e);
+    if(e.tipo==='prod'){x.prod+=mm;if(e.std_min!=null){x.p+=mm;x.s+=stdEf(e)}}else if(e.tipo==='parada'){const m=motivo(e.motivo);const c=m?.categoria||'parada';if(c==='pausa')return;const k=NP_CAT[c]?c:'parada';x.np[k]+=mm;const n=m?.nombre||'Parada';x.mot[n]=(x.mot[n]||0)+mm}};
   for(const e of E){add(D[e.fecha]=D[e.fecha]||nuevo(),e);if(e.operario)add(O[e.operario]=O[e.operario]||nuevo(),e)}
   /* sin registrar: tiempo de la jornada sin ningún registro (al empezar, entre tareas y al terminar; huecos de más de 5 min).
      Si ese día no hay jornada que controlar (no laborable u otro turno), solo cuentan los huecos entre tareas. */
@@ -4174,7 +4176,7 @@ function evolucionHoras(items,a,valor,efFn){const c=cfgA(a);const h0=Math.floor(
 
 /* ---------- TALLER: línea del día ---------- */
 function htmlLineaTaller(){const c=cfgA('taller');const f=today();const E=entries().filter(e=>e.fecha===f);const prod=E.filter(e=>e.tipo==='prod');
-  let std=0,stdR=0,real=0,qty=0,par=0;for(const e of E){if(e.tipo==='prod'){real+=+e.min||0;qty+=+e.qty||0;if(e.std_min!=null){std+=+e.std_min;stdR+=+e.min||0}}else if(motivo(e.motivo)?.categoria!=='pausa')par+=+e.min||0}
+  let std=0,stdR=0,real=0,qty=0,par=0;for(const e of E){if(e.tipo==='prod'){real+=minOp(e);qty+=+e.qty||0;if(e.std_min!=null){std+=stdEf(e);stdR+=minOp(e)}}else if(motivo(e.motivo)?.categoria!=='pausa')par+=+e.min||0}
   const ef=stdR?std/stdR:null;const turno=Math.max(0,(diffMin(c.ini,c.fin)||0)-(c.pausa||0));
   const ops=personalDeArea('taller',f).filter(p=>!(S.horas&&estadoHoras(p.id,f)?.aus));const auto=Math.round(ops.length*turno/60*(c.ef||.75)*10)/10;const obj=c.fijo??auto;
   const A=activasVivas();const cls=x=>x==null?'':x>=.85?'good':x<.65?'poor':'';
@@ -4182,7 +4184,7 @@ function htmlLineaTaller(){const c=cfgA('taller');const f=today();const E=entrie
   return barraObjetivo('taller','Objetivo del día','horas estándar',obj,auto,std/60,x=>nf(x,1))+
    `<p class="note" style="margin:-8px 0 14px">${c.fijo!=null?'':`Calculado: ${ops.length} operarios presentes × ${nf(turno/60,1)} h de turno × ${Math.round((c.ef||.75)*100)}% de eficiencia objetivo. `}Las horas estándar son lo que debería haber llevado lo producido según el listado de operaciones.</p>
    <div class="kpis kp6"><div class="kpi"><b class="${cls(ef)}">${pct(ef)}</b><span>eficiencia del día</span></div><div class="kpi"><b>${nf(std/60,1)}</b><span>horas estándar producidas</span></div><div class="kpi"><b>${nf(real/60,1)}</b><span>hs productivas</span></div><div class="kpi"><b>${nf(par/60,1)}</b><span>hs no productivas</span></div><div class="kpi"><b>${nf(qty)}</b><span>piezas</span></div><div class="kpi"><b>${A.filter(a=>a.tipo!=='parada').length}</b><span>trabajando ahora</span></div></div>
-   ${evolucionHoras(prod,'taller',e=>(+e.std_min||0)/60,e=>e.std_min!=null?[+e.std_min,+e.min||0]:[0,0])}
+   ${evolucionHoras(prod,'taller',e=>(+e.std_min||0)/60,e=>e.std_min!=null?[stdEf(e),minOp(e)]:[0,0])}
    <section class="panel"><h2>Línea del día</h2><div class="linea">
     ${hechas.slice().reverse().map(e=>{const x=e.std_min!=null&&e.min?e.std_min/e.min:null;return `<div class="ln hecho"><span class="lt">${esc(e.ini)}–${esc(e.fin)}</span><span class="lp"><b>${esc(e.centro||'')}</b> ${esc(persona(e.operario))}<br><span class="note">${e.op_numero?'OP '+esc(e.op_numero)+', ':''}${esc(e.articulo||'')} ${esc(e.pieza||'')} ${esc(e.paso||'')}</span></span><span class="ln-n">${nf(e.qty)} piezas</span><span class="le ${cls(x)}">${pct(x)}</span><span class="lb"><span class="pill ok">hecha</span></span></div>`}).join('')}
     ${A.map(a=>{const m=Math.max(0,transcurrido(a)-(a.pausa||0));return `<div class="ln ${a.tipo==='parada'?'curp':'cur'}" ${a.id?`data-mqa="${esc(a.id)}" style="cursor:pointer"`:''}><span class="lt">desde ${esc(a.ini)}</span><span class="lp"><b>${esc(a.maq||'')}</b> ${esc(persona(a.yo))}<br><span class="note">${a.tipo==='parada'?esc(motivo(a.motivo)?.nombre||'parada'):`OP ${esc(a.op_numero||'?')}, ${esc(a.articulo||'')} ${esc(a.pieza||'')} ${esc(a.paso||'')}`}</span></span><span class="ln-n">${durTxt(m)}${a.parcial?`<br><span class="note">lleva ${nf(a.parcial.qty)}</span>`:''}</span><span class="le"><span class="pill ${a.tipo==='parada'?'bad':'live'}">${a.tipo==='parada'?'parada':'en curso'}</span></span><span class="lb"></span></div>`}).join('')}
@@ -5328,7 +5330,7 @@ function modalBuzon(){const L=(S.buzon||[]).slice().sort((a,b)=>String(b.ts).loc
 
 /* ---------- General: resumen del día de toda la planta ---------- */
 function htmlResumenGeneral(){const f=today();const cls=x=>x==null?'':x>=.85?'good':x<.65?'poor':'';
-  const E=entries().filter(e=>e.fecha===f&&e.origen!=='historial');let st=0,sr=0,ptq=0;for(const e of E)if(e.tipo==='prod'){ptq+=+e.qty||0;if(e.std_min!=null){st+=+e.std_min;sr+=+e.min||0}}
+  const E=entries().filter(e=>e.fecha===f&&e.origen!=='historial');let st=0,sr=0,ptq=0;for(const e of E)if(e.tipo==='prod'){ptq+=+e.qty||0;if(e.std_min!=null){st+=stdEf(e);sr+=minOp(e)}}
   const P=entPint().filter(e=>e.fecha===f&&e.tipo==='tanda');let pok=0,ps=0,pr=0;for(const e of P){pok+=+e.ok||0;const s=stdPint(e.key);if(s){ps+=(+e.ok||0)/s*60;pr+=+e.min||0}}const OP=objetivoPintura();
   const A=entArm().filter(e=>e.fecha===f&&e.tipo==='armado');let au=0,as=0,ar=0;for(const e of A){au+=+e.qty||0;const s=stdArm(e.code);if(s){as+=(+e.qty||0)/s;ar+=hhDe(e)}}
   const ST=Object.values(stockTerminado()).reduce((a,x)=>a+x.disp,0);const SP=Object.values(stockPintura());const crudo=SP.reduce((a,x)=>a+x.crudo,0);const pint=SP.reduce((a,x)=>a+Object.values(x.pint).reduce((b,c)=>b+c.disp,0),0);const SA=Object.values(stockArmado()).reduce((a,x)=>a+x.disp,0);
@@ -6239,9 +6241,9 @@ function construirResumenGeneral(){
   // taller
   const abiertas=S.ordenes.filter(abierta);const pend=pendientesPorTipo();const hs=Object.values(pend).reduce((a,x)=>a+x.hs,0);
   const E=entries().filter(e=>e.fecha>=desde&&e.origen!=='historial');const prod=E.filter(e=>e.tipo==='prod');
-  const real=prod.reduce((a,e)=>a+(+e.min||0),0),std=prod.reduce((a,e)=>a+(+e.std_min||0),0);
+  const real=prod.reduce((a,e)=>a+minOp(e),0),std=prod.reduce((a,e)=>a+stdEf(e),0);
   const par=E.filter(e=>e.tipo==='parada'&&motivo(e.motivo)?.categoria!=='pausa').reduce((a,e)=>a+(+e.min||0),0);
-  const eH=prod.filter(e=>e.fecha===hoy);let sH=0,rH=0;for(const e of eH)if(e.std_min!=null){sH+=+e.std_min;rH+=+e.min||0}
+  const eH=prod.filter(e=>e.fecha===hoy);let sH=0,rH=0;for(const e of eH)if(e.std_min!=null){sH+=stdEf(e);rH+=minOp(e)}
   // pintura
   const P=entPint().filter(e=>e.tipo==='tanda');const efP=arr=>{let s=0,r=0;for(const e of arr){const st=stdPint(e.key);if(st){s+=(+e.ok||0)/st*60;r+=+e.min||0}}return r?s/r:null};
   const pHoy=P.filter(e=>e.fecha===hoy);const pokH=pHoy.reduce((a,e)=>a+(+e.ok||0),0);const pre=pHoy.reduce((a,e)=>a+(+e.repro||0),0),psc=pHoy.reduce((a,e)=>a+(+e.scrap||0)+(+e.scraph||0),0);let OP={obj:0};try{OP=objetivoPintura()}catch(e){}
