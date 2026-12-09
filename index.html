@@ -802,7 +802,7 @@ datos(){const F=this.F;const [d0,d1]=this.rango();const artOt=!!(F.art||F.ot);
   return entries().filter(e=>e.fecha>=d0&&e.fecha<=d1&&(!F.op||e.operario===F.op)&&(!F.maq||e.centro===F.maq)&&(!F.tipo||(e.centro_tipo||centroTipo(e.centro))===F.tipo)
     &&(!F.origen||(e.origen||'manual')===F.origen)&&(!artOt||e.tipo==='prod')&&(!F.art||e.articulo===F.art)&&(!F.ot||String(e.op_numero)===String(F.ot)))},
 agg(E,key,pers){const m={};const mm=e=>pers?minOp(e):(+e.min||0);for(const e of E){const k=key(e);if(k==null||k==='')continue;const x=m[k]=m[k]||{real:0,std:0,realStd:0,par:0,qty:0,scrap:0,n:0,fp:0};
-  if(e.tipo==='prod'){x.real+=mm(e);if(e.std_min!=null){x.std+=+e.std_min;x.realStd+=+e.min||0}x.qty+=+e.qty||0;x.scrap+=+e.scrap||0;x.n++;if(e.fuera_plan)x.fp++}
+  if(e.tipo==='prod'){x.real+=mm(e);if(e.std_min!=null){x.std+=+e.std_min;x.realStd+=mm(e)}x.qty+=+e.qty||0;x.scrap+=+e.scrap||0;x.n++;if(e.fuera_plan)x.fp++}
   else if(motivo(e.motivo)?.categoria!=='pausa')x.par+=pers?minOp(e):(+e.min||0)}
   for(const x of Object.values(m)){x.ef=x.realStd?x.std/x.realStd:null;x.sc=x.qty+x.scrap?x.scrap/(x.qty+x.scrap):null;x.np=x.real+x.par?x.par/(x.real+x.par):null}return m},
 bucket(){const F=this.F;const [d0,d1]=this.rango();const dias=(new Date(d1)-new Date(d0))/864e5+1;const a=F.agr==='auto'?(['3m','6m','12m','anio','todo'].includes(F.per)?'mes':dias<=45?'dia':dias<=120?'semana':'mes'):F.agr;
@@ -3318,7 +3318,7 @@ function opATipo(op,T){T=T||S.M.centros?.tipos||{};const o=String(op||'').trim()
 function huecoSinAbierta(p,a,oa){const g=a-p;if(oa==null||!isFinite(oa))return g;return g-Math.max(0,a-Math.max(p,oa))}
 function resumenDia(es,oa){let prod=0,std=0,stdM=0,par=0,qty=0,scrap=0,gap=0,prev=null;const ord=es.slice().sort((a,b)=>(toMin(a.ini)??0)-(toMin(b.ini)??0));
   for(const e of ord){const a=toMin(e.ini);if(prev!=null){const g=huecoSinAbierta(prev,a,oa);if(g>5)gap+=g}prev=Math.max(prev??0,a+(diffMin(e.ini,e.fin)??(+e.min||0)));
-    if(e.tipo==='prod'){prod+=minOp(e);if(e.std_min!=null){std+=+e.std_min;stdM+=+e.min||0}qty+=+e.qty||0;scrap+=+e.scrap||0}else if(motivo(e.motivo)?.categoria!=='pausa')par+=minOp(e)}
+    if(e.tipo==='prod'){prod+=minOp(e);if(e.std_min!=null){std+=+e.std_min;stdM+=minOp(e)}qty+=+e.qty||0;scrap+=+e.scrap||0}else if(motivo(e.motivo)?.categoria!=='pausa')par+=minOp(e)}
   return {prod,std,par,qty,scrap,gap,ef:stdM?std/stdM:null,ini:ord[0]?.ini,fin:ord.length?ord.reduce((m,e)=>toMin(e.fin)>toMin(m)?e.fin:m,ord[0].fin):null,n:es.length}}
 /* Tiempo de la jornada (inicio a fin del turno de ese día) que no quedó cubierto por ningún registro: huecos al empezar, en el medio y al terminar.
    Huecos de hasta 5 min no se cuentan. Sábados y días no laborables: solo se controla si se cargó el horario de ese día; si no, no hay jornada que completar. Hoy se mide hasta la hora actual. */
