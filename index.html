@@ -974,8 +974,8 @@ function tvSlideResumen(){const L=['taller','pintura','armado'].map(a=>{try{retu
 function mesaOarm(o,c){const ms=(c||cfgA('armado')).mesas||[];return o&&o.mesa&&ms.includes(o.mesa)?o.mesa:(ms[0]||'Mesa 1')}
 function hayMesa2(L,c){const ms=(c||cfgA('armado')).mesas||[];return ms.length>1&&L.some(o=>mesaOarm(o,c)!==ms[0])}
 /* agenda de la línea: si hay órdenes planificadas en otra mesa, cada mesa se calcula por separado (en paralelo) y se suman */
-function agendaLinea(L,T,c){if(!hayMesa2(L,c))return agendaArmado(L,T);const ms=(c.mesas||[]);const parts=ms.map(m=>({m,A:agendaArmado(L.filter(o=>mesaOarm(o,c)===m),T,m)})).filter(x=>x.A.items.length||T.some(t=>t.mesa===x.m));
-  const b=parts[0]?.A||agendaArmado(L,T);const AG={...b,map:{},items:[],usHoy:0,enCursoUS:0,np:0,porMesa:parts.map(x=>({m:x.m,np:x.A.np,us:x.A.usHoy+x.A.enCursoUS}))};
+function agendaLinea(L,T,c){/* con más de una mesa, cada mesa se calcula con su propia gente (2026-12-10): la gente de una mesa no cuenta para las órdenes de la otra */if(!(((c&&c.mesas)||[]).length>1))return agendaArmado(L,T);const ms=(c.mesas||[]);const parts=ms.map(m=>({m,A:agendaArmado(L.filter(o=>mesaOarm(o,c)===m),T,m)})).filter(x=>x.A.items.length||T.some(t=>t.mesa===x.m));
+  const b=parts[0]?.A||agendaArmado(L,T);const AG={...b,desde:((parts.find(x=>x.A.desde)||{}).A||{}).desde||'',sinFinEnCurso:parts.some(x=>x.A.sinFinEnCurso),map:{},items:[],usHoy:0,enCursoUS:0,np:0,porMesa:parts.map(x=>({m:x.m,np:x.A.np,us:x.A.usHoy+x.A.enCursoUS}))};
   for(const x of parts){Object.assign(AG.map,x.A.map);AG.items.push(...x.A.items);AG.usHoy+=x.A.usHoy;AG.enCursoUS+=x.A.enCursoUS;AG.np+=x.A.np}return AG}
 /* antes de lanzar órdenes de armado: elegir la mesa (solo si hay más de una) */
 function elegirMesaArm(txt){const ms=cfgA('armado').mesas||[];if(ms.length<2)return Promise.resolve(confirm(txt)?(ms[0]||null):false);
