@@ -1,4 +1,5 @@
-/* Spotsline · Pareto semanal de paradas de Taller (v1 2026-12-11)
+/* Spotsline · Pareto semanal de paradas de Taller (v2 2026-12-11)
+   v2: "Ayudante de otro puesto" que fue a Armado o Pintura (por la observación o porque figura en ese sector a la misma hora) se saca del Pareto: es planificado. Se muestra aparte como tiempo prestado.
    Se agrega al panel con:  <script src="pareto-taller.js"></script>  antes de </body>.
    Se muestra en Indicadores con el sector "Fábrica" (Taller). Semana del premio (jueves a miércoles).
    No cuenta el refrigerio (categoría "pausa"): ya está descontado en la jornada. */
@@ -11,11 +12,19 @@
   function fm(f){return f.slice(8)+'/'+f.slice(5,7)}
   function nom(id){var p=((S.M.personal||{}).items||[]).find(function(x){return x.id===id});return p?p.nombre:(id||'¿?')}
   var CAT={preparacion:'Cambios y puestas a punto',auxiliar:'Ayudas y tareas auxiliares',parada:'Paradas (mantenimiento, material)'};
+  function tm(t){var a=String(t||'').split(':');return a.length<2?null:(+a[0])*60+(+a[1])}
+  function cruza(e,L,campo){var a=tm(e.ini),b=tm(e.fin);if(a==null||b==null)return false;
+    return L.some(function(x){if(x.fecha!==e.fecha||(x[campo]||[]).indexOf(e.operario)<0)return false;var c=tm(x.ini),d=tm(x.fin);return c!=null&&d!=null&&Math.min(b,d)-Math.max(a,c)>5})}
+  function prestado(e,mo,A,P){if(!/ayudante/i.test(mo.nombre||''))return '';var o=String(e.obs||'');
+    if(/armad/i.test(o))return 'Armado';if(/pint/i.test(o))return 'Pintura';
+    if(cruza(e,A,'personas'))return 'Armado';if(cruza(e,P,'pintores'))return 'Pintura';return ''}
   function datos(w){var f1=ad(w,6),E=entries().filter(function(e){return e.fecha>=w&&e.fecha<=f1});
-    var R={prod:0,par:0,mot:{},maq:{},per:{},cat:{}};
+    var A=[],P=[];try{A=entArm().filter(function(x){return x.tipo==='armado'&&x.fecha>=w&&x.fecha<=f1})}catch(_){}try{P=entPint().filter(function(x){return x.tipo==='tanda'&&x.fecha>=w&&x.fecha<=f1})}catch(_){}
+    var R={prod:0,par:0,mot:{},maq:{},per:{},cat:{},pres:{}};
     E.forEach(function(e){var m=+e.min||0;if(!m)return;
       if(e.tipo==='prod'){R.prod+=m;return}
       if(e.tipo!=='parada')return;var mo=motivo(e.motivo)||{};if(mo.categoria==='pausa'||/refrigerio/i.test(mo.nombre||''))return;
+      var pr=prestado(e,mo,A,P);if(pr){R.pres[pr]=(R.pres[pr]||0)+m;return}
       var n=mo.nombre||e.motivoTxt||'(sin motivo)';R.par+=m;R.mot[n]=(R.mot[n]||0)+m;var q=e.centro||'Sin máquina';R.maq[q]=(R.maq[q]||0)+m;
       var p=nom(e.operario);R.per[p]=(R.per[p]||0)+m;var c=CAT[mo.categoria]||'Otros';R.cat[c]=(R.cat[c]||0)+m});
     return R}
@@ -28,9 +37,9 @@
     box.innerHTML='<div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0">Pareto de paradas de Taller · semana del '+fm(ws)+' al '+fm(ad(ws,6))+'</h3>'+
       '<span><button class="btn sec sm" data-pw="-7">‹ Semana anterior</button> <button class="btn sec sm" data-pw="7">Semana siguiente ›</button></span></div>'+
       '<p style="margin:8px 0;font-size:15px"><b>'+hh(R.par)+' h no productivas</b> ('+Math.round(pct*100)+'% del tiempo registrado; '+hh(R.prod)+' h productivas). Semana anterior: '+hh(P.par)+' h ('+Math.round(pp*100)+'%) · <b style="color:'+(dif>0?'#c43f2c':'#1d8753')+'">'+(dif>0?'+':'−')+hh(Math.abs(dif))+' h</b></p>'+
-      '<p class="note" style="margin:0 0 6px">'+cats+'</p>'+
+      '<p class="note" style="margin:0 0 6px">'+cats+'</p>'+(function(){var k=Object.keys(R.pres);if(!k.length)return '';var t=k.reduce(function(s,x){return s+R.pres[x]},0);return '<p class="note" style="margin:0 0 6px;color:#686458">Aparte, no cuenta en el Pareto: <b>'+hh(t)+' h prestadas</b> ('+k.map(function(x){return es(x)+' '+hh(R.pres[x])+' h'}).join(' · ')+'), planificado.</p>'})()+
       '<div style="display:flex;gap:18px;flex-wrap:wrap">'+tabla('Por motivo',R.mot,R.par)+tabla('Por máquina',R.maq,R.par)+tabla('Por persona',R.per,R.par)+'</div>'+
-      '<p class="note" style="margin:8px 0 0">No incluye el refrigerio (ya está descontado en la jornada). Rojo: los motivos que suman el 80% de las horas perdidas. "Ayudante de otro puesto" es tiempo prestado a Armado, Pintura u otra máquina: conviene cargarlo en el sector donde se trabajó.</p>';
+      '<p class="note" style="margin:8px 0 0">No incluye el refrigerio (ya está descontado en la jornada). Rojo: los motivos que suman el 80% de las horas perdidas. El "Ayudante de otro puesto" que fue a Armado o Pintura no se cuenta (se reconoce por la observación o porque la persona figura en ese sector a la misma hora). Si queda alguno acá, cargar en la observación a dónde fue.</p>';
     box.querySelectorAll('[data-pw]').forEach(function(b){b.onclick=function(){ws=ad(ws,+b.dataset.pw);render(box)}})}
   function tick(){try{if(typeof entries!=='function'||typeof S==='undefined'||!S.M)return;var on=/^#indicadores/.test(location.hash);var sel=[].slice.call(document.querySelectorAll('select')).find(function(s){return s.offsetParent&&[].some.call(s.options,function(o){return o.value==='taller'})&&[].some.call(s.options,function(o){return o.value==='pintura'})});
       var ok=on&&sel&&sel.value==='taller';var box=document.getElementById(ID);
