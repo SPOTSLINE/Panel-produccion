@@ -1,5 +1,5 @@
-/* Spotsline · Pareto semanal de paradas de Taller (v3 2026-12-11)
-   v3: también se saca la ayuda que cubre la láser durante el refrigerio (10:10 a 11:00, hasta 45 min, o a la misma hora que el refrigerio de quien está en la láser).
+/* Spotsline · Pareto semanal de paradas de Taller (v3.1 2026-12-11)
+   v3: también se saca la ayuda que cubre la láser durante el refrigerio (hasta 45 min: entre 10:10 y 11:00, o a la misma hora que el refrigerio de quien está en la láser).
    v2: "Ayudante de otro puesto" que fue a Armado o Pintura (por la observación o porque figura en ese sector a la misma hora) se saca del Pareto: es planificado. Se muestra aparte como tiempo prestado.
    Se agrega al panel con:  <script src="pareto-taller.js"></script>  antes de </body>.
    Se muestra en Indicadores con el sector "Fábrica" (Taller). Semana del premio (jueves a miércoles).
@@ -19,7 +19,7 @@
   function prestado(e,mo,A,P,RF){if(!/ayudante/i.test(mo.nombre||''))return '';var o=String(e.obs||'');
     if(/armad/i.test(o))return 'Armado';if(/pint/i.test(o))return 'Pintura';
     if(cruza(e,A,'personas'))return 'Armado';if(cruza(e,P,'pintores'))return 'Pintura';
-    var a=tm(e.ini),b=tm(e.fin);if(a!=null&&b!=null){if(a>=610&&b<=660&&b-a<=45)return 'Láser en refrigerio';
+    var a=tm(e.ini),b=tm(e.fin);if(a!=null&&b!=null&&b-a<=45){if(a>=610&&b<=660)return 'Láser en refrigerio';
       if(RF.some(function(x){return x.fecha===e.fecha&&x.operario!==e.operario&&x.centro==='LAS'&&Math.min(b,tm(x.fin))-Math.max(a,tm(x.ini))>5}))return 'Láser en refrigerio'}return ''}
   function datos(w){var f1=ad(w,6),E=entries().filter(function(e){return e.fecha>=w&&e.fecha<=f1});
     var A=[],P=[];try{A=entArm().filter(function(x){return x.tipo==='armado'&&x.fecha>=w&&x.fecha<=f1})}catch(_){}try{P=entPint().filter(function(x){return x.tipo==='tanda'&&x.fecha>=w&&x.fecha<=f1})}catch(_){}
