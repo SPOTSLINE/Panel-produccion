@@ -1355,6 +1355,23 @@ function compartidas(){const c={};for(const [f,v] of Object.entries(S.M.producto
   for(const k of (S.M.productos?.codFijos||[]))out.add(k);return out}
 function pzKey(fam,p,sh,cons){return cons&&p.codigo&&sh.has(p.codigo)?'C:'+p.codigo:fam+'|'+p.pieza}
 function lastSeq(l){return l.ops.reduce((a,w)=>Math.max(a,w.seq),0)}
+/* pendiente automático (2026-12-11): cada 10 minutos se lee el stock de Odoo que publica el panel de Ventas (stock.json) y se reemplaza el pendiente.
+   Faltante = a la mano + entrante − comprometido, sumando las dos empresas; entran los productos terminados de Spotsline y los códigos vinculados (es la "Cantidad pronosticada" de Odoo a la hora en que Ventas actualizó el archivo).
+   Solo lo hace quien planifica y tiene abierta la sesión del Panel de Paneles. No pisa un Excel importado a mano después de la última actualización del archivo. */
+const PAUTO={t:0,busy:false,err:null,src:null,
+ async run(force){if(this.busy||!S.db||!S.canPlan||typeof ANT==='undefined')return;if(!force&&Date.now()-this.t<600000)return;this.busy=true;this.t=Date.now();
+  try{const tk=await ANT.token();if(!tk)throw new Error('sin sesión del Panel de Paneles');
+   const r=await fetch('https://fzylibnqqjznaddgpsjt.supabase.co/storage/v1/object/authenticated/datos/stock.json.gz',{headers:{Authorization:'Bearer '+tk},cache:'no-store'});if(!r.ok)throw new Error('error '+r.status);
+   const lm=r.headers.get('last-modified');const src=lm&&!isNaN(new Date(lm))?new Date(lm).toISOString():new Date().toISOString();this.src=src;
+   const pe=S.P.pendiente;if(pe&&pe.importado&&src<=pe.importado){this.err=null;return}
+   const by=new Uint8Array(await r.arrayBuffer());const txt=by[0]===0x1f&&by[1]===0x8b?await new Response(new Blob([by]).stream().pipeThrough(new DecompressionStream('gzip'))).text():new TextDecoder().decode(by);
+   const L=JSON.parse(txt);if(!Array.isArray(L))throw new Error('formato desconocido');const vinc=S.M.vinculos?.items||{};const spo=new Set(L.filter(x=>/SPOTSLINE/i.test(x.empresa||'')).map(x=>String(x.codigo||'').trim()));const m={};
+   for(const x of L){const c=String(x.codigo||'').trim();if(!c)continue;const cat=String(x.categoria||'');if(!(vinc[c]||(spo.has(c)&&cat.startsWith('Producto Terminado')&&!cat.startsWith('Producto Terminado SPL'))))continue;
+    const y=m[c]||(m[c]={code:c,nombre:String(x.producto||'').replace(/^\[[^\]]*\]\s*/,'').replace(/\s+/g,' ').trim(),mano:0,pron:0});const f=+x.fisico||0;y.mano+=f;y.pron+=f+(+x.entrante||0)-(+x.comprometido||0)}
+   const items=Object.values(m);if(items.length<100)throw new Error('el stock vino incompleto ('+items.length+' códigos)');
+   await S.db.doc('planificacion/pendiente').set({items,fuente:'auto',auto:true,archivo:'Automático: stock de Odoo del panel de Ventas',importado:src,leido:new Date().toISOString(),por:S.uid||null});this.err=null}
+  catch(e){this.err=String(e&&e.message||e);this.t=Date.now()-540000}finally{this.busy=false}}};
+setInterval(()=>{try{PAUTO.run()}catch(e){}},60000);setTimeout(()=>{try{PAUTO.run()}catch(e){}},8000);
 /* antigüedad del pendiente (2026-12-10): se lee el pendiente del panel de Ventas (pendiente_facturacion) y por código se toma el pedido más antiguo que todavía hay que fabricar */
 const ANT={m:null,t:0,cargando:false,err:null,
  async token(){const K='sb-fzylibnqqjznaddgpsjt-auth-token';let s=null;try{s=JSON.parse(localStorage.getItem(K)||'null')}catch(e){}if(!s||!s.access_token)return null;const now=Math.floor(Date.now()/1000);if(s.expires_at&&s.expires_at-now>60)return s.access_token;if(!s.refresh_token)return null;
@@ -1460,7 +1477,7 @@ mountImport(){const b=$('#fImp');
   dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');const file=e.dataTransfer.files[0];if(file)leer(file)};
   this.info()},
 info(){const el=$('#fInfo');if(!el)return;const pe=S.P.pendiente;
-  el.innerHTML=pe?`<p style="margin:0 0 10px">Último: <b>${esc(pe.archivo||'')}</b><br><span class="note">importado ${esc(new Date(pe.importado).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}))}, ${nf(pe.items?.length)} códigos, faltante tomado de <b>${pe.fuente==='balance'?'Balance del Pendiente':'Cantidad pronosticada de Odoo'}</b></span></p>`:'<p class="note">Todavía no se importó ningún pendiente.</p>'},
+  el.innerHTML=pe?`<p style="margin:0 0 10px">Último: <b>${esc(pe.archivo||'')}</b><br><span class="note">${pe.auto?'stock de Odoo del':'importado'} ${esc(new Date(pe.importado).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}))}, ${nf(pe.items?.length)} códigos, faltante tomado de <b>${pe.fuente==='balance'?'Balance del Pendiente':pe.auto?'Odoo: a la mano + entrante − comprometido':'Cantidad pronosticada de Odoo'}</b>${pe.auto?'. Se actualiza solo cada 10 minutos.':''}${typeof PAUTO!=='undefined'&&PAUTO.err&&S.canPlan?` <span class="poor">No se pudo leer el stock automático: ${esc(PAUTO.err)}.</span>`:''}</span></p>`:'<p class="note">Todavía no se importó ningún pendiente.</p>'},
 update(){if(!$('#fSug'))return;this.info();{const P0=params();const m={xCob:P0.cobertura,xRed:P0.redondeo,xDias:P0.dias,xPla:P0.plazo};for(const [i,v] of Object.entries(m)){const el=$('#'+i);if(el&&document.activeElement!==el)el.value=v}const c=$('#xCons');if(c)c.checked=!!P0.consolidar}
   if(!S.P.pendiente){$('#fSug').innerHTML='';$('#fCap').innerHTML='';$('#fVinc').innerHTML='';return}
   const R=sugerir();this.R=R;const P=params();const T=S.M.centros?.tipos||{};
