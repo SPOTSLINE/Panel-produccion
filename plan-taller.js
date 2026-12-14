@@ -43,6 +43,11 @@
     var fams=_pzf[cod]||[];var V=S.M.vinculos&&S.M.vinculos.items||{};var best=null;Object.keys(V).forEach(function(c){if(fams.indexOf(V[c])<0)return;(VT[c]||[]).forEach(function(p){var k={tier:p.prio?0:1,fecha:p.fecha||'9999',orden:p.orden,cliente:p.cliente,code:c};if(!best||k.tier<best.tier||(k.tier===best.tier&&k.fecha<best.fecha))best=k})});return best}
   function mejorPr(a,b){if(!b)return a;if(!a)return b;return (b.tier<a.tier||(b.tier===a.tier&&b.fecha<a.fecha))?b:a}
 
+  /* máquinas de cada paso (2026-12-14): se respeta la máquina de la ruta (SO2 → SO2; PL1Y2 → PL1 o PL2; LAS, PZ, ROS…).
+     Balancín: cualquier balancín, el número del paso (BA2, BA3) es la secuencia, no la máquina. Paso sin número: cualquier máquina de ese tipo. */
+  function maqsRuta(j,C){var del=C.filter(function(c){return c.tipo===j.tipo}).map(function(c){return c.codigo});if(j.tipo==='BA')return del;var op=String(j.w.op||'').toUpperCase().replace(/\s+/g,'');
+    if(del.indexOf(op)>=0)return [op];var m=op.match(/^([A-Z]+?)(\d+(?:Y\d+)*)$/);if(m){var L=m[2].split('Y').map(function(n){return m[1]+n}).filter(function(x){return del.indexOf(x)>=0});if(L.length)return L}return del}
+
   /* ---------- formato (matriz o herramienta) ---------- */
   var _mx=null;function matrices(){if(_mx)return _mx;var M={};(S.M.matrices&&S.M.matrices.items||[]).forEach(function(mx){var v=[];try{v=MT.vincs(mx)}catch(e){}
       var bal=[];(mx.usos||[]).forEach(function(u){Object.keys(u.b||{}).forEach(function(b){var c='BA'+String(b).padStart(2,'0');if(bal.indexOf(c)<0)bal.push(c)})});
@@ -77,7 +82,7 @@
       if(!j)return;var m=a.maq||null;var dur=j.qty*j.seg/60;var P=op[a.yo];var t0=Math.max(P.t,m?macT[m]:0);var t1=t0+dur;P.rows.push({j:j,m:m,ini:t0,fin:t1,cambio:false,sigue:true});P.t=t1;if(m)macT[m]=t1;hecho[j.k]=1;fin[j.k]=t1});
     var cambios=0,pend=J.filter(function(j){return !hecho[j.k]});
     var puede=function(p,j){return !!(OF[p.id].tipo[j.tipo])};
-    var maqPara=function(p,j){var ms=C.filter(function(c){return c.tipo===j.tipo&&(!j.bal||j.bal.indexOf(c.codigo)>=0)}).map(function(c){return c.codigo});if(!ms.length&&j.bal)ms=C.filter(function(c){return c.tipo===j.tipo}).map(function(c){return c.codigo});
+    var maqPara=function(p,j){var ms=maqsRuta(j,C);
       if(!ms.length)return null;var cur=op[p.id].maq;var sabe=OF[p.id].maq;
       ms.sort(function(a,b){var sa=(macF[a]===j.fmt?0:a===cur?1:2),sb=(macF[b]===j.fmt?0:b===cur?1:2);if(sa!==sb)return sa-sb;var fa=Math.max(macT[a],op[p.id].t),fb=Math.max(macT[b],op[p.id].t);if(fa!==fb)return fa-fb;return (sabe[b]||0)-(sabe[a]||0)});return ms[0]};
     var lista=function(p){return pend.filter(function(j){return !hecho[j.k]&&puede(p,j)&&(!j.prev||hecho[j.prev.k]||j.prev.qty<=0)})};
@@ -95,7 +100,7 @@
       /* dos tornos: si una de las piezas tarda más de 120 s, la misma persona arranca el otro torno a la vez */
       if(top.j.tipo==='TO'){var otros=C.filter(function(c){return c.tipo==='TO'&&c.codigo!==top.m}).map(function(c){return c.codigo});
         var L2=lista(p).filter(function(j){return j.tipo==='TO'&&(j.seg>DOS_TO||top.j.seg>DOS_TO)&&(!j.prev||fin[j.prev.k]!=null&&fin[j.prev.k]<=r.ini+0.01||j.prev.qty<=0)});
-        var m2=otros.find(function(m){return macT[m]<r.fin-30});if(L2.length&&m2){L2.sort(function(a,b){return (macF[m2]===a.fmt?0:1)-(macF[m2]===b.fmt?0:1)||mejor(a,b)});var r2=asignar(p,L2[0],m2,Math.max(r.ini,macT[m2]));r2.par=true;r.par=true;P.t=Math.max(r.fin,r2.fin)}}
+        var m2=otros.find(function(m){return macT[m]<r.fin-30});if(m2)L2=L2.filter(function(j){return maqsRuta(j,C).indexOf(m2)>=0});if(L2.length&&m2){L2.sort(function(a,b){return (macF[m2]===a.fmt?0:1)-(macF[m2]===b.fmt?0:1)||mejor(a,b)});var r2=asignar(p,L2[0],m2,Math.max(r.ini,macT[m2]));r2.par=true;r.par=true;P.t=Math.max(r.fin,r2.fin)}}
     }
     var sinGente=pend.filter(function(j){return !hecho[j.k]});
     var total=0;G.forEach(function(p){op[p.id].rows.forEach(function(r){total=Math.max(total,r.fin)})});
