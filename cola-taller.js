@@ -108,6 +108,7 @@
     return Object.values(ids).sort(function(a,b){return a.nombre.localeCompare(b.nombre,'es')})}
   function enCola(k){var s=0;var R=calcular();for(var p in R)R[p].forEach(function(a){if(!a.fin&&a.z.ord===k)s+=a.rem});return s}
 
+  function ultimaTarea(pid){var L=entries().filter(function(e){return e.tipo==='prod'&&e.operario===pid&&e.op_id});if(!L.length)return null;var t=function(e){return e.fecha+' '+(e.fin||e.ini||'')};var mx='';L.forEach(function(e){if(t(e)>mx)mx=t(e)});var last=L.filter(function(e){return t(e)===mx});var g=last[0].grupo;if(g)last=L.filter(function(e){return e.grupo===g});return last}
   function tarjeta(p,PR,prevMap){var pid=p.id;var x=items()[pid]||{};var ed=!!S.canPlan;var maq=(x.maq||[]);var A=activasVivas().filter(function(a){return a.yo===pid});
     if(!maq.some(Boolean)){var am=[];A.forEach(function(a){if(esTaller(a.maq)&&am.indexOf(a.maq)<0)am.push(a.maq)});maq=am}
     var aus=ausente(pid,today());var hoy=today();var Eh=entHoy().filter(function(e){return e.operario===pid});
@@ -122,6 +123,11 @@
       h+='<div class="cqnow"><b>'+E(r.o?('OP '+r.o.numero+' '+r.o.articulo):(c.a.op_numero?'OP '+c.a.op_numero+' '+(c.a.articulo||''):'Orden'))+'</b> · '+E(c.a.pieza||'')+' · '+E((r.w&&r.w.op)||c.a.paso||'')+(c.a.maq?' <span class="pill">'+E(c.a.maq)+'</span>':'')+(c.p?'':' <span class="pill lamp" title="Lo que está haciendo no está en su fila de tareas">fuera de la cola</span>')+
         '<div class="cqd">desde las '+E(c.a.ini)+' ('+hm(c.el)+' h) · '+(tot?'hechas '+N(hh)+' de '+N(tot)+' · faltan '+N(c.q):'faltan '+N(c.q)+' en la orden')+(c.seg?' · <b>termina ≈ '+E(cuando(c.fin))+'</b>':' · sin tiempo estándar')+'</div>'+(tot?'<div class="cqbar"><i style="width:'+pct.toFixed(1)+'%"></i></div>':'')+'</div>'});
     if(!par&&!pr.length&&!aus){var u=Eh.reduce(function(a,e){return (e.fin||'')>a?e.fin:a},'');h+='<div class="cqnow idle"><span class="cqd">'+(u?'No tiene nada abierto. Su último registro terminó a las '+E(u)+'.':'Todavía no registró nada hoy.')+'</span></div>'}
+    /* última tarea (desde 2026-12-14): si no está produciendo, lo último que hizo y si quedó pendiente de terminar */
+    if(!pr.length){var LT=ultimaTarea(pid);var vist={};(LT||[]).forEach(function(e){var k=woKey(e.op_id,e.pieza,e.seq);if(vist[k])return;vist[k]=1;var r=wo(k);var falta=faltaDe(k);var tot=0;entries().forEach(function(y){if(y.tipo==='prod'&&y.operario===pid&&y.op_id===e.op_id&&y.pieza===e.pieza&&y.seq==e.seq)tot+=+y.qty||0});
+      var enFila=pendientes(pid).some(function(a){return a.z.ord===k});var cuandoU=(e.fecha===hoy?'hoy':(typeof fmtD==='function'?fmtD(e.fecha):e.fecha))+(e.fin?' hasta las '+e.fin:'');
+      h+='<div class="cqnow '+(falta>0?'prep':'idle')+'"><span class="cqd">Última tarea:</span> <b>'+E(r.o?('OP '+r.o.numero+' '+r.o.articulo):('OP '+(e.op_numero||'')+' '+(e.articulo||'')))+'</b> · '+E(e.pieza||'')+' · '+E((r.w&&r.w.op)||e.paso||'')+(e.centro?' <span class="pill">'+E(e.centro)+'</span>':'')+' '+(falta>0?'<span class="pill lamp">pendiente de terminar</span>':'<span class="pill">terminada</span>')+
+        '<div class="cqd">'+E(cuandoU)+' · hizo '+N(tot)+(falta>0?' · faltan '+N(falta)+' en la orden'+(enFila?' · está en su fila':''):'')+'</div>'+(ed&&falta>0&&!enFila?'<button class="btn sec sm" data-cqlt="'+E(pid+'|'+k)+'" style="margin-top:4px">Ponerla primera en su fila</button>':'')+'</div>'})}
     /* lo que sigue */
     h+='<h4>Sigue'+(PR.rows.length?' · '+PR.rows.length+(PR.rows.length===1?' tarea':' tareas')+' · '+hm(PR.carga)+' h · termina '+E(cuando(PR.fin)):'')+'</h4>';
     if(PR.rows.length){h+='<table class="cqt" data-cqtp="'+E(pid)+'">'+PR.rows.map(function(r,ix){var z=r.p.z;var w=r.p.w;var sk=z.salto?'<span class="pill lamp" title="'+E('La salteó '+persona(z.salto.por)+' el '+String(z.salto.ts||'').slice(0,16).replace('T',' '))+'">salteada'+(z.salto.motivo?': '+E(z.salto.motivo):'')+'</span> ':'';
@@ -166,6 +172,8 @@
     var b1=el.querySelector('#cqDia');if(b1)b1.onclick=function(){CQ.modo='dia';TT.show()};
     var b2=el.querySelector('#cqArmar');if(b2)b2.onclick=function(){armarDesdePlan()};
     var b3=el.querySelector('#cqPrint');if(b3)b3.onclick=imprimir;
+    q('[data-cqlt]').forEach(function(b){b.onclick=function(){var a=b.dataset.cqlt;var i=a.indexOf('|');var pid=a.slice(0,i),k=a.slice(i+1);var r=wo(k);var libre=Math.max(0,faltaDe(k)-enCola(k));if(!(libre>0)){toast('Lo que falta de esa tarea ya está en la fila de otra persona');return}
+      mut(function(d){var x=it(d,pid);x.tareas=x.tareas||[];x.tareas.unshift({id:newId(),ord:k,txt:txtDe(k),qty:libre,seg:+(r.w&&r.w.seg)||0,desde:nowStr()})},'Tarea puesta primera en su fila')}});
     q('[data-cqm]').forEach(function(s){s.onchange=function(){var a=s.dataset.cqm.split('|');var cur=(items()[a[0]]||{}).maq||[];var auto=[];activasVivas().forEach(function(x){if(x.yo===a[0]&&esTaller(x.maq)&&auto.indexOf(x.maq)<0)auto.push(x.maq)});
       mut(function(d){var x=it(d,a[0]);var m=(x.maq&&x.maq.some(Boolean))?x.maq.slice():(cur.some(Boolean)?cur.slice():auto.slice());m[+a[1]]=s.value;x.maq=[m[0]||'',m[1]||''].filter(function(v,i){return v||i===0});if(!x.maq[0]&&x.maq[1])x.maq=[x.maq[1]];if(!x.maq.some(Boolean))x.maq=[]})}});
     q('[data-cqa]').forEach(function(s){s.onchange=function(){if(!s.value)return;var pid=s.dataset.cqa,k=s.value;var r=wo(k);var libre=Math.max(0,faltaDe(k)-enCola(k));
