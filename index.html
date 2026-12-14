@@ -343,7 +343,7 @@ body.tvon .app{display:none}
     <a href="#sugerencias" id="sugBtn" class="hide">Buzón de sugerencias</a>
     <a href="#" id="bzBtn" class="hide">Pedidos de mejora</a>
     <div class="foot" id="perfilFoot"></div>
-    <div class="foot" style="margin-top:0;padding-top:0;font-size:11px;opacity:.45">Versión 2026-12-14 d</div>
+    <div class="foot" style="margin-top:0;padding-top:0;font-size:11px;opacity:.45">Versión 2026-12-14 e</div>
   </nav>
   <main id="main"><p class="note">Cargando…</p></main>
 </div>
@@ -5874,16 +5874,16 @@ const MT={tab:null,F:null,verTodos:false,sec:null,
   avisoTec(){if(this.esTec())return '';const T=this.tecnicos();const sin=T.filter(p=>!p.pinq);
     return `<div class="banner" style="margin-bottom:10px">${T.length?`<b>Técnicos:</b> ${T.map(p=>esc(p.nombre)+' <span class="note">('+esc(AREAS_PL[areaDe(p.id)]||'')+(p.pinq?'':', sin clave')+(p.chofer?', chofer':'')+')</span>').join(' · ')}.`:'<b>Todavía no hay técnicos.</b>'} ${sin.length||!T.length?'Para que entren desde el celular, en <a href="#maestro">Maestro &gt; Personal</a> poneles sector <b>Mantenimiento</b> o <b>Matricería</b> y una clave de operario.':''} Link para el celular: <code>${esc(appURL()+'#mant')}</code> <button class="btn link" id="mtCpl">copiar</button></div>`},
   /* técnico (celular) */
-  v_mis(){const yo=this.yo();const L=this.todos().filter(t=>!yo||(t.tecs||[]).includes(yo));const ab=L.filter(t=>t.estado!=='terminado'&&t.estado!=='aviso'&&t.tipo!=='viaje').sort((a,b)=>(this.corriendo(b)-this.corriendo(a))||String(b.upd||'').localeCompare(String(a.upd||'')));
+  v_mis(){const yo=this.yo();const L=this.todos().filter(t=>!yo||(t.tecs||[]).includes(yo));const ab=L.filter(t=>t.estado!=='terminado'&&t.estado!=='aviso'&&t.tipo!=='viaje').sort((a,b)=>(this.corriendo(b)-this.corriendo(a))||(this.parada(b)-this.parada(a))||(!!b.urg-!!a.urg)||String(b.upd||'').localeCompare(String(a.upd||'')));
     const VJ=L.filter(t=>t.tipo==='viaje'&&t.estado!=='terminado');const chofer=yo&&this.esChofer(yo);
     const hoy=L.filter(t=>t.estado==='terminado'&&String(t.cerrado||'').slice(0,10)>=addDays(today(),-6)).sort((a,b)=>String(b.cerrado).localeCompare(String(a.cerrado)));
     const otros=!yo?[]:this.todos().filter(t=>t.estado!=='terminado'&&t.estado!=='aviso'&&t.tipo!=='viaje'&&!(t.tecs||[]).includes(yo));
     const vjCard=t=>`<div class="opcard run" style="border-color:var(--warn,#c90)"><div class="ophead"><b>🚚 En viaje${yo?'':' · '+esc(this.tecTxt(t))}</b><span class="pill ok">desde ${esc(String(t.ses?.[0]?.ini||'').slice(11,16))}</span></div><div style="font-size:17px;font-weight:700">${esc(t.obj?.t||'')}</div><div class="note">${this.hm(this.min(t))} h${(t.pausados||[]).length?' · dejó en pausa: '+esc(t.pausados.map(id=>this.objLbl(this.todos().find(x=>x.id===id)||{obj:{}})).join(', ')):''}</div><button class="opbig" data-mvv="${esc(t.id)}">Volví del viaje</button></div>`;
-    const card=t=>{const run=this.corriendo(t);return `<div class="opcard ${run?'run':t.estado==='repuesto'?'warn':''}"><div class="ophead"><b>${esc(MT_TIPOS[t.tipo]||t.tipo)}${t.urg?' <span class="pill bad">urgencia</span>':''}</b><span class="pill ${run?'ok':t.estado==='repuesto'?'bad':''}">${run?'trabajando':t.estado==='curso'?'en pausa':esc(MT_EST[t.estado]||t.estado)}</span></div>
+    const card=t=>{const run=this.corriendo(t);const asig=!run&&!(t.ses||[]).length&&t.tomado;return `<div class="opcard ${run?'run':t.estado==='repuesto'||asig?'warn':''}"><div class="ophead"><b>${esc(MT_TIPOS[t.tipo]||t.tipo)}${t.urg?' <span class="pill bad">urgencia</span>':''}</b><span class="pill ${run?'ok':t.estado==='repuesto'||asig?'bad':''}">${run?'trabajando':asig?'asignado: sin empezar':t.estado==='curso'?'en pausa':esc(MT_EST[t.estado]||t.estado)}</span></div>${asig?`<div class="note">Te lo asignó ${esc(t.tomado.asignoNom||'el jefe')}${t.aviso?.nom?' · pidió '+esc(t.aviso.nom):''}</div>`:''}
       <div style="font-size:17px;font-weight:700">${esc(this.objLbl(t))}</div>${t.pedido?`<div class="note">${esc(t.pedido)}</div>`:''}${(t.tareas||[]).length||t.otraTarea?`<div style="margin-top:4px"><b>Va a hacer:</b> ${esc([...(t.tareas||[]),t.otraTarea].filter(Boolean).join(', '))}</div>`:''}
       ${t.check?`<button class="opbig sec" style="margin-top:8px" data-mck="${esc(t.id)}">✓ Check list: ${t.check.items.filter(c=>c.v).length} de ${t.check.items.length}</button>`:''}
-      ${!run&&t.pausaMot?`<div style="margin-top:4px"><span class="pill">en pausa: ${esc(t.pausaMot)}</span>${t.pausaPor&&this.todos().find(x=>x.id===t.pausaPor&&x.estado!=='terminado')?` <span class="note">por ${esc(this.objLbl(this.todos().find(x=>x.id===t.pausaPor)))}</span>`:''}</div>`:''}<div class="note" style="margin-top:4px">${t.pausaViaje&&!run&&!t.pausaMot?'<b>pausado por viaje</b> · ':''}${esc(this.tecTxt(t))} · ${this.hm(this.min(t))} h${t.paro?' · <b style="color:var(--bad)">máquina parada: '+esc(MT.paroLbl(t))+'</b>':''}</div>
-      <div class="opgrid" style="margin-top:10px">${run?`<button class="opbig sec" data-mpa="${esc(t.id)}">Pausar</button>`:`<button class="opbig sec" data-mre="${esc(t.id)}">Retomar</button>`}<button class="opbig" style="margin-top:0" data-mte="${esc(t.id)}">Terminar</button></div>
+      ${!run&&t.pausaMot&&!asig?`<div style="margin-top:4px"><span class="pill">en pausa: ${esc(t.pausaMot)}</span>${t.pausaPor&&this.todos().find(x=>x.id===t.pausaPor&&x.estado!=='terminado')?` <span class="note">por ${esc(this.objLbl(this.todos().find(x=>x.id===t.pausaPor)))}</span>`:''}</div>`:''}<div class="note" style="margin-top:4px">${t.pausaViaje&&!run&&!t.pausaMot?'<b>pausado por viaje</b> · ':''}${esc(this.tecTxt(t))} · ${this.hm(this.min(t))} h${t.paro?' · <b style="color:var(--bad)">máquina parada: '+esc(MT.paroLbl(t))+'</b>':''}</div>
+      <div class="opgrid" style="margin-top:10px">${run?`<button class="opbig sec" data-mpa="${esc(t.id)}">Pausar</button>`:`<button class="opbig ${asig?'':'sec'}" data-mre="${esc(t.id)}">${asig?'Empezar':'Retomar'}</button>`}<button class="opbig" style="margin-top:0" data-mte="${esc(t.id)}">Terminar</button></div>
       <button class="btn link" data-mde="${esc(t.id)}">ver detalle</button></div>`};
     const PV=this.agenda().filter(x=>x.niv==='vencido'||x.niv==='proximo').slice(0,8);this._pv=PV;
     return `<div class="op1" style="max-width:560px">${this.avisoTec()}${this.avisosHtml()}${VJ.map(vjCard).join('')}${PV.length?`<h2 style="margin-top:0">Preventivos que tocan (${PV.length})</h2>${PV.map((x,i)=>`<div class="opcard ${x.niv==='vencido'?'warn':''}"><div class="ophead"><b>${esc(this.objLbl({obj:x.obj}))}</b>${this.pill(x)}</div><div>${esc(x.p.nombre)}</div><div class="note">${this.txtUso(x)}</div>${this.barra(x)}<button class="opbig" data-pvi="${i}">Empezar este preventivo</button></div>`).join('')}<p class="note"><a href="#mant" id="mtVerPrev">Ver todos los preventivos</a></p>`:''}<button class="opbig" id="mtNew">+ Empezar un trabajo</button>${chofer&&!VJ.length?'<button class="opbig sec" style="margin-top:8px" id="mtViaje">🚚 Salir de viaje (pausa lo que estoy haciendo)</button>':''}<button class="opbig sec" style="margin-top:8px" id="mtHecho">Cargar un trabajo ya hecho</button>
@@ -6755,8 +6755,7 @@ route();
 </script>
 <script src="reporte.js"></script>
 <script src="planificacion-taller.js?v=2026120908"></script>
-<script src="cola-taller.js?v=2026121402"></script>
-<script src="plan-taller.js?v=2026121404"></script>
+<script src="cola-taller.js?v=2026121401"></script>
 <script src="pareto-taller.js?v=2026121104"></script>
 </body>
 </html>
