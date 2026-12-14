@@ -69,9 +69,27 @@
           var j={k:k,o:o,l:l,w:w,tipo:w.tipo,seg:+w.seg||0,qty:falta,pr:prl,fmt:mx?'M'+mx.n:pz+'|'+w.op,mx:mx?mx.n:null,bal:mx&&mx.bal.length?mx.bal:null,prep:prepMin(o,l,w),prev:prev,txt:'OP '+o.numero+' '+o.articulo+' · '+l.pieza+' · '+w.op};
           if(falta>0){J.push(j);prev=j}else if(prev&&prev.qty>0){/* paso ya hecho entre pasos pendientes: no corta la cadena */}})})});return J}
 
+  /* ---------- puesto de cada operario (2026-12-14) ----------
+     Cada uno trabaja en sus máquinas. Definidos por Eze: Medina láser, Ayala plegadoras, Scola tornos, Diaz SO4, Azcona SO2.
+     El resto sale del historial (máquinas con 20% o más de sus horas de los últimos 90 días; si reparte entre varias del mismo tipo, todas las de ese tipo).
+     Se cambian desde la propuesta (se guardan en planificacion/puestos). Solo si en su puesto no queda nada pendiente, hace otra cosa que sepa. */
+  var PUESTO_DEF=[[/^MEDINA/,'LAS'],[/^AYALA/,'PL'],[/^SCOLA/,'TO'],[/^DIAZ/,'SO4'],[/^AZCONA/,'SO2']];
+  function expandir(txt,C){var out=[];String(txt||'').toUpperCase().split(/[\s,;\/]+/).filter(Boolean).forEach(function(x){var c=C.filter(function(m){return m.codigo===x});if(!c.length)c=C.filter(function(m){return m.tipo===x});c.forEach(function(m){if(out.indexOf(m.codigo)<0)out.push(m.codigo)})});return out}
+  function puestoHist(pid,C,excl){excl=excl||[];var d0=addDays(today(),-90);var y={},tot=0;entries().forEach(function(e){if(e.tipo!=='prod'||e.operario!==pid||!e.centro||e.fecha<d0||excl.indexOf(e.centro)>=0)return;var m=+e.min||0;y[e.centro]=(y[e.centro]||0)+m;tot+=m});if(!tot)return '';
+    var tp={};Object.keys(y).forEach(function(m){var c=C.find(function(x){return x.codigo===m});if(c)tp[c.tipo]=(tp[c.tipo]||0)+y[m]});
+    var sel=Object.keys(y).filter(function(m){return y[m]/tot>=0.2});var top=Object.keys(tp).sort(function(a,b){return tp[b]-tp[a]})[0];
+    if(top&&(tp[top]/tot>=0.5||!sel.length)&&!sel.some(function(m){var c=C.find(function(x){return x.codigo===m});return c&&c.tipo===top}))sel=[top];
+    return sel.join(',')}
+  function puestoDe(p,PS,C,excl){if(PS&&PS[p.id])return {txt:PS[p.id],src:'cargado'};var n=String(p.nombre||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');var d=PUESTO_DEF.find(function(x){return x[0].test(n)});if(d)return {txt:d[1],src:'definido'};return {txt:puestoHist(p.id,C,excl),src:'historial'}}
+  async function puestosGuardados(){try{var s=await S.db.doc('planificacion/puestos').get();return s&&s.exists?(s.data().items||{}):{}}catch(e){return {}}}
+
   /* ---------- armado del plan ---------- */
   function mejor(a,b){return a.pr.tier!==b.pr.tier?a.pr.tier-b.pr.tier:(a.pr.fecha<b.pr.fecha?-1:a.pr.fecha>b.pr.fecha?1:(String(a.o.numero).localeCompare(String(b.o.numero),'es',{numeric:true})||a.w.seq-b.w.seq))}
-  function planificar(VT,agrupar){var J=tareas(VT);var OF=oficios();var G=gente().filter(function(p){return !p.aus&&OF[p.id]});var C=centros();
+  function planificar(VT,agrupar,PS){var J=tareas(VT);var OF=oficios();var G=gente().filter(function(p){return !p.aus&&OF[p.id]});var C=centros();
+    var CASA={};var fijos=[];G.forEach(function(p){var pu=puestoDe(p,PS,C,[]);if(pu.src!=='historial'){var ex=expandir(pu.txt,C);if(ex.length===1)fijos.push(ex[0])}});
+    /* el historial no cuenta las máquinas que son el puesto fijo de otro (ej. láser de Medina) */
+    G.forEach(function(p){var pu=puestoDe(p,PS,C,fijos);p.puesto=pu.txt;p.puestoSrc=pu.src;CASA[p.id]=expandir(pu.txt,C)});
+    var enCasa=function(p,j){var c=CASA[p.id];return c.length?maqsRuta(j,C).filter(function(m){return c.indexOf(m)>=0}):[]};
     var tipoDe={};C.forEach(function(c){tipoDe[c.codigo]=c.tipo});
     var macT={},macF={};C.forEach(function(c){macT[c.codigo]=0;macF[c.codigo]=null});
     var op={};G.forEach(function(p){op[p.id]={t:0,maq:null,rows:[]}});
@@ -82,24 +100,29 @@
       if(!j)return;var m=a.maq||null;var dur=j.qty*j.seg/60;var P=op[a.yo];var t0=Math.max(P.t,m?macT[m]:0);var t1=t0+dur;P.rows.push({j:j,m:m,ini:t0,fin:t1,cambio:false,sigue:true});P.t=t1;if(m)macT[m]=t1;hecho[j.k]=1;fin[j.k]=t1});
     var cambios=0,pend=J.filter(function(j){return !hecho[j.k]});
     var puede=function(p,j){return !!(OF[p.id].tipo[j.tipo])};
-    var maqPara=function(p,j){var ms=maqsRuta(j,C);
+    var maqPara=function(p,j){var ms=enCasa(p,j);if(!ms.length)ms=maqsRuta(j,C);
       if(!ms.length)return null;var cur=op[p.id].maq;var sabe=OF[p.id].maq;
       ms.sort(function(a,b){var sa=(macF[a]===j.fmt?0:a===cur?1:2),sb=(macF[b]===j.fmt?0:b===cur?1:2);if(sa!==sb)return sa-sb;var fa=Math.max(macT[a],op[p.id].t),fb=Math.max(macT[b],op[p.id].t);if(fa!==fb)return fa-fb;return (sabe[b]||0)-(sabe[a]||0)});return ms[0]};
     var lista=function(p){return pend.filter(function(j){return !hecho[j.k]&&puede(p,j)&&(!j.prev||hecho[j.prev.k]||j.prev.qty<=0)})};
+    var listaH=function(p){return pend.filter(function(j){return !hecho[j.k]&&enCasa(p,j).length&&(!j.prev||hecho[j.prev.k]||j.prev.qty<=0)})};
+    var quedaH=function(p){return pend.some(function(j){return !hecho[j.k]&&enCasa(p,j).length})};
     var asignar=function(p,j,m,t0){var P=op[p.id];var ca=macF[m]!==j.fmt;var dur=(ca?j.prep:0)+j.qty*j.seg/60;var r={j:j,m:m,ini:t0,fin:t0+dur,cambio:ca};P.rows.push(r);macT[m]=r.fin;macF[m]=j.fmt;hecho[j.k]=1;fin[j.k]=r.fin;if(ca)cambios++;return r};
     for(var guard=0;guard<5000;guard++){
-      var libres=G.filter(function(p){return !op[p.id].bloq&&lista(p).length}).sort(function(a,b){return op[a.id].t-op[b.id].t});if(!libres.length)break;var p=libres[0];var P=op[p.id];
-      var L=lista(p).map(function(j){var m=maqPara(p,j);if(!m)return null;var rdy=j.prev&&fin[j.prev.k]!=null?fin[j.prev.k]:0;return {j:j,m:m,ini:Math.max(P.t,macT[m],rdy)}}).filter(Boolean);
+      var libres=G.filter(function(p){return !op[p.id].bloq&&(listaH(p).length||quedaH(p)||lista(p).length)}).sort(function(a,b){return op[a.id].t-op[b.id].t});if(!libres.length)break;var p=libres[0];var P=op[p.id];
+      /* en su puesto: si hay algo listo lo hace; si queda algo pero todavía no está listo (falta el paso anterior), espera; si no queda nada, hace otra cosa que sepa */
+      var LH=listaH(p),fuera=false;if(!LH.length&&quedaH(p)&&(P.esp||0)<40){P.esp=(P.esp||0)+1;var otrosT=G.map(function(q){return op[q.id].t}).filter(function(t){return t>P.t+0.01});P.t=otrosT.length?Math.min.apply(null,otrosT):P.t+60;continue}
+      if(!LH.length){LH=lista(p);fuera=true}P.esp=0;
+      var L=LH.map(function(j){var m=maqPara(p,j);if(!m)return null;var rdy=j.prev&&fin[j.prev.k]!=null?fin[j.prev.k]:0;return {j:j,m:m,ini:Math.max(P.t,macT[m],rdy)}}).filter(Boolean);
       if(!L.length){P.bloq=true;continue}
       var t0=Math.min.apply(null,L.map(function(x){return x.ini}));var cand=L.filter(function(x){return x.ini<=t0+30});cand.sort(function(a,b){return mejor(a.j,b.j)});var top=cand[0];
       if(agrupar){var lim=addDays(top.j.pr.fecha.length===10?top.j.pr.fecha:today(),ADEL);var ok=function(x){return x.j.pr.tier<top.j.pr.tier||top.j.pr.tier===2||(x.j.pr.tier===top.j.pr.tier&&x.j.pr.fecha<=lim)};
         var mismo=L.filter(function(x){return macF[x.m]===x.j.fmt&&x.ini<=Math.max(P.t,t0)+30&&ok(x)});
         /* la máquina donde ya está el operario primero */
         mismo.sort(function(a,b){return (a.m===P.maq?0:1)-(b.m===P.maq?0:1)||mejor(a.j,b.j)});if(mismo.length)top=mismo[0]}
-      var r=asignar(p,top.j,top.m,top.ini);P.t=r.fin;P.maq=top.m;
+      var r=asignar(p,top.j,top.m,top.ini);if(fuera&&CASA[p.id].length)r.fuera=true;P.t=r.fin;P.maq=top.m;
       /* dos tornos: si una de las piezas tarda más de 120 s, la misma persona arranca el otro torno a la vez */
       if(top.j.tipo==='TO'){var otros=C.filter(function(c){return c.tipo==='TO'&&c.codigo!==top.m}).map(function(c){return c.codigo});
-        var L2=lista(p).filter(function(j){return j.tipo==='TO'&&(j.seg>DOS_TO||top.j.seg>DOS_TO)&&(!j.prev||fin[j.prev.k]!=null&&fin[j.prev.k]<=r.ini+0.01||j.prev.qty<=0)});
+        var L2=(fuera?lista(p):listaH(p)).filter(function(j){return j.tipo==='TO'&&(j.seg>DOS_TO||top.j.seg>DOS_TO)&&(!j.prev||fin[j.prev.k]!=null&&fin[j.prev.k]<=r.ini+0.01||j.prev.qty<=0)});
         var m2=otros.find(function(m){return macT[m]<r.fin-30});if(m2)L2=L2.filter(function(j){return maqsRuta(j,C).indexOf(m2)>=0});if(L2.length&&m2){L2.sort(function(a,b){return (macF[m2]===a.fmt?0:1)-(macF[m2]===b.fmt?0:1)||mejor(a,b)});var r2=asignar(p,L2[0],m2,Math.max(r.ini,macT[m2]));r2.par=true;r.par=true;P.t=Math.max(r.fin,r2.fin)}}
     }
     var sinGente=pend.filter(function(j){return !hecho[j.k]});
@@ -166,8 +189,8 @@
   /* ---------- ventana de la propuesta: Taller · Pintura · Armado ---------- */
   async function abrir(tab){if(!S.canPlan){toast('Solo planificación');return}var m=document.createElement('div');m.className='modal';m.innerHTML='<div class="dlg" style="width:min(1150px,100%)"><p class="note">Armando el plan…</p></div>';document.body.appendChild(m);m.onclick=function(e){if(e.target===m||e.target.hasAttribute('data-x'))m.remove()};
     var VT;try{VT=await ventas()}catch(e){m.querySelector('.dlg').innerHTML='<p class="note">'+E(e.message)+'</p><button class="btn" data-x>Cerrar</button>';return}
-    var FS=await fason();
-    var R=planificar(VT,true),R0=planificar(VT,false);var RP=planPintura(R,VT,FS);var RA=planArmado(R,RP,VT);PT.res=R;PT.resP=RP;PT.resA=RA;var CI=calIni();PT.tab=tab||PT.tab||'taller';
+    var FS=await fason();var PS=await puestosGuardados();
+    var R=planificar(VT,true,PS),R0=planificar(VT,false,PS);var RP=planPintura(R,VT,FS);var RA=planArmado(R,RP,VT);PT.res=R;PT.resP=RP;PT.resA=RA;var CI=calIni();PT.tab=tab||PT.tab||'taller';
     var finTxt=function(t){var c=toCal(CI,t,true);return diaTxt(c.f)+' '+c.h};var iniTxt=function(t){var c=toCal(CI,t,false);return diaTxt(c.f)+' '+c.h};
     var dTxt=function(L,d,f){var c=dCal(L,d,f);return diaTxt(c.f)+' '+c.h};
     var tierTxt=function(pr){return pr.tier===0?'<span class="pill lamp">'+E(/FALAB/i.test(pr.cliente)?'Falabella':/CENCO/i.test(pr.cliente)?'Cencosud':pr.cliente)+'</span> ':''};
@@ -187,8 +210,8 @@
     var vTaller=function(){var s='<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div class="kpi"><b>'+R.cambios+'</b><span>cambios de formato (solo por prioridad serían '+R0.cambios+')</span></div><div class="kpi"><b>'+E(finTxt(R.total))+'</b><span>termina todo el taller</span></div><div class="kpi"><b>'+R.J.length+'</b><span>pasos, '+N(horas/60)+' h, '+R.G.length+' operarios</span></div><div class="kpi"><b>'+R.sinGente.length+'</b><span>pasos sin operario que sepa hacerlos</span></div></div>'+
         '<p class="note">Cada operario en las máquinas que manejó en los últimos 90 días. Dos tornos por persona solo si una pieza tarda más de '+DOS_TO+' s. Cambio de formato con la preparación de la ruta ('+PREP_DEF+' min si no tiene).</p>';
       R.G.slice().sort(function(a,b){return a.nombre.localeCompare(b.nombre,'es')}).forEach(function(p){var rows=R.op[p.id].rows;if(!rows.length)return;var ms=[];rows.forEach(function(r){if(r.m&&ms.indexOf(r.m)<0)ms.push(r.m)});
-        s+='<details style="margin:6px 0"><summary><b>'+E(p.nombre)+'</b> · '+rows.length+' tareas · '+E(ms.join(', '))+' · '+rows.filter(function(r){return r.cambio}).length+' cambios · hasta '+E(finTxt(rows[rows.length-1].fin))+'</summary><div class="tw"><table><tr><th>Máquina</th><th>Tarea</th><th class="n">Cant.</th><th>Pedido</th><th>Inicio</th><th>Fin</th><th></th></tr>'+
-          rows.map(function(r){return '<tr><td><b>'+E(r.m||'–')+'</b></td><td>'+tierTxt(r.j.pr)+E(r.j.txt)+(r.j.mx?' <span class="note">matriz '+E(r.j.mx)+'</span>':'')+'</td><td class="n">'+N(r.j.qty)+'</td><td class="note">'+prTxt(r.j.pr)+'</td><td>'+E(iniTxt(r.ini))+'</td><td>'+E(finTxt(r.fin))+'</td><td>'+(r.sigue?'<span class="pill ok">en curso</span>':r.cambio?'<span class="pill bad">cambio '+N(r.j.prep)+' min</span>':'<span class="pill">mismo formato</span>')+(r.par?' <span class="pill lamp">2 tornos</span>':'')+'</td></tr>'}).join('')+'</table></div></details>'});
+        var nf2=rows.filter(function(r){return r.fuera}).length;s+='<details style="margin:6px 0"><summary><b>'+E(p.nombre)+'</b> · puesto <b>'+E(p.puesto||'sin definir')+'</b> <span class="note">('+E(p.puestoSrc)+')</span> <button class="btn link" data-ptpu="'+E(p.id)+'" style="padding:0 4px;font-size:12px">cambiar</button> · '+rows.length+' tareas · '+E(ms.join(', '))+(nf2?' · <span class="pill lamp">'+nf2+' fuera de su puesto</span>':'')+' · '+rows.filter(function(r){return r.cambio}).length+' cambios · hasta '+E(finTxt(rows[rows.length-1].fin))+'</summary><div class="tw"><table><tr><th>Máquina</th><th>Tarea</th><th class="n">Cant.</th><th>Pedido</th><th>Inicio</th><th>Fin</th><th></th></tr>'+
+          rows.map(function(r){return '<tr><td><b>'+E(r.m||'–')+'</b></td><td>'+tierTxt(r.j.pr)+E(r.j.txt)+(r.j.mx?' <span class="note">matriz '+E(r.j.mx)+'</span>':'')+'</td><td class="n">'+N(r.j.qty)+'</td><td class="note">'+prTxt(r.j.pr)+'</td><td>'+E(iniTxt(r.ini))+'</td><td>'+E(finTxt(r.fin))+'</td><td>'+(r.sigue?'<span class="pill ok">en curso</span>':r.cambio?'<span class="pill bad">cambio '+N(r.j.prep)+' min</span>':'<span class="pill">mismo formato</span>')+(r.par?' <span class="pill lamp">2 tornos</span>':'')+(r.fuera?' <span class="pill lamp">fuera de su puesto</span>':'')+'</td></tr>'}).join('')+'</table></div></details>'});
       if(R.sinGente.length)s+='<h3>Sin operario que sepa hacerlos</h3><div class="note">'+R.sinGente.map(function(j){return E(j.txt)+' ('+N(j.qty)+')'}).join('<br>')+'</div>';
       s+='<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn sec" id="ptXls">Bajar Excel</button><button class="btn" id="ptApl">Aplicar a la fila de cada operario</button></div>';return s};
     var famsFason=function(){var P=S.M.productos&&S.M.productos.items||{};var f={};RP.rows.forEach(function(r){if(r.j.ls&&r.j.ls.fason)f[r.j.fam]=1});return Object.keys(f).sort()};
@@ -217,6 +240,8 @@
           R.G.forEach(function(p){var rows=R.op[p.id].rows;if(!rows.length)return;var x=d.items[p.id]||(d.items[p.id]={});var ms=[];rows.slice(0,2).forEach(function(r){if(r.m&&ms.indexOf(r.m)<0)ms.push(r.m)});if(rows[0]&&!rows[0].par)ms=ms.slice(0,1);x.maq=ms;
             x.tareas=rows.map(function(r){var t={id:newId(),ord:r.j.k,txt:r.j.txt,qty:r.j.qty,seg:r.j.seg,desde:st};if(r.m)t.maq=r.m;t.cm=r.cambio?r.j.prep:0;return t})});
           d.act=ts.toISOString();d.por=(S.perfil&&S.perfil.nombre)||'plan automático';d.plan={ts:d.act,cambios:R.cambios};await S.db.doc('asignacion/cola').set(d);toast('Plan aplicado a la fila de cada operario')}catch(e){console.error(e);toast('No se pudo aplicar')}};
+      B.querySelectorAll('[data-ptpu]').forEach(function(b){b.onclick=async function(ev){ev.preventDefault();ev.stopPropagation();var p=R.G.find(function(x){return x.id===b.dataset.ptpu});var v=prompt((p?p.nombre:'')+': máquinas de su puesto, separadas por coma. Podés poner la máquina (SO4, LAS) o el tipo (PL, TO, BA, GU). Vacío = sale del historial.',p&&p.puestoSrc==='cargado'?p.puesto:(p?p.puesto:''));if(v===null)return;
+        try{var s=await S.db.doc('planificacion/puestos').get();var d=s&&s.exists?s.data():{items:{}};d.items=d.items||{};if(v.trim())d.items[b.dataset.ptpu]=v.trim().toUpperCase();else delete d.items[b.dataset.ptpu];await S.db.doc('planificacion/puestos').set(d);toast('Puesto guardado: se recalcula');m.remove();abrir('taller')}catch(e){toast('No se pudo guardar')}}});
       B.querySelectorAll('[data-pfs]').forEach(function(i){i.onchange=async function(){try{var s=await S.db.doc('planificacion/fason').get();var d=s&&s.exists?s.data():{items:{}};d.items=d.items||{};d.items[i.dataset.pfs]={fecha:i.value||null,ts:new Date().toISOString()};await S.db.doc('planificacion/fason').set(d);toast('Fecha de fasón guardada: se recalcula');m.remove();abrir('pintura')}catch(e){toast('No se pudo guardar')}}});
       var x3=B.querySelector('#ptPApl');if(x3)x3.onclick=async function(){var crear=B.querySelector('#ptPN').checked;var ab=RP.rows.filter(function(r){return r.j.o});var nv=crear?RP.rows.filter(function(r){return !r.j.o&&r.ini<=3}):[];
         if(!confirm('Se ordena la línea de pintura según la propuesta ('+ab.length+' órdenes abiertas)'+(nv.length?' y se crean '+nv.length+' órdenes de pintura nuevas':'')+'. ¿Aplicar?'))return;
@@ -228,5 +253,5 @@
       var x4=B.querySelector('#ptAApl');if(x4)x4.onclick=async function(){var ab=RA.rows.filter(function(r){return r.j.o});if(!confirm('Se ordena la línea de armado según la propuesta ('+ab.length+' órdenes abiertas). ¿Aplicar?'))return;
         try{for(var i=0;i<ab.length;i++){if(ab[i].j.o.seq!==i)await S.db.collection('oarm').doc(ab[i].j.o.id).update({seq:i})}toast('Línea de armado ordenada')}catch(e){toast('No se pudo aplicar')}}};
     show()}
-  PT.abrir=abrir;PT.planificar=planificar;PT.ventasP=ventas;PT.planPintura=planPintura;PT.planArmado=planArmado;PT.fason=fason;
+  PT.abrir=abrir;PT.planificar=planificar;PT.ventasP=ventas;PT.planPintura=planPintura;PT.planArmado=planArmado;PT.fason=fason;PT.puestosGuardados=puestosGuardados;
 })();
