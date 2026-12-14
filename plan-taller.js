@@ -38,6 +38,11 @@
     if(o.prioridad==='urgente'&&(!best||best.tier>0))best={tier:0,fecha:(best&&best.fecha)||o.fecha_req||'9999',orden:best?best.orden:'',cliente:'OP urgente',code:best?best.code:''};
     return best||{tier:2,fecha:o.fecha_req||'9999',orden:'',cliente:'sin pedido pendiente',code:''}}
 
+  /* pieza compartida (con código): toma el pedido más urgente de todos los artículos que la usan */
+  var _pzf=null;function prioPieza(cod,VT){if(!_pzf){_pzf={};var P=S.M.productos&&S.M.productos.items||{};Object.keys(P).forEach(function(f){(P[f].piezas||[]).forEach(function(p){if(p.codigo)(_pzf[p.codigo]=_pzf[p.codigo]||[]).push(f)})})}
+    var fams=_pzf[cod]||[];var V=S.M.vinculos&&S.M.vinculos.items||{};var best=null;Object.keys(V).forEach(function(c){if(fams.indexOf(V[c])<0)return;(VT[c]||[]).forEach(function(p){var k={tier:p.prio?0:1,fecha:p.fecha||'9999',orden:p.orden,cliente:p.cliente,code:c};if(!best||k.tier<best.tier||(k.tier===best.tier&&k.fecha<best.fecha))best=k})});return best}
+  function mejorPr(a,b){if(!b)return a;if(!a)return b;return (b.tier<a.tier||(b.tier===a.tier&&b.fecha<a.fecha))?b:a}
+
   /* ---------- formato (matriz o herramienta) ---------- */
   var _mx=null;function matrices(){if(_mx)return _mx;var M={};(S.M.matrices&&S.M.matrices.items||[]).forEach(function(mx){var v=[];try{v=MT.vincs(mx)}catch(e){}
       var bal=[];(mx.usos||[]).forEach(function(u){Object.keys(u.b||{}).forEach(function(b){var c='BA'+String(b).padStart(2,'0');if(bal.indexOf(c)<0)bal.push(c)})});
@@ -53,10 +58,10 @@
 
   /* ---------- tareas pendientes ---------- */
   function tareas(VT){var MX=matrices();var J=[];(S.ordenes||[]).forEach(function(o){if(typeof abierta==='function'&&!abierta(o))return;var pr=prioOP(o,VT);
-      (o.lineas||[]).forEach(function(l){var ops=(l.ops||[]).slice().sort(function(a,b){return a.seq-b.seq});var prev=null;
+      (o.lineas||[]).forEach(function(l){var prl=l.codigo?mejorPr(pr,prioPieza(l.codigo,VT)):pr;var ops=(l.ops||[]).slice().sort(function(a,b){return a.seq-b.seq});var prev=null;
         ops.forEach(function(w){var k=woKey(o.id,l.pieza,w.seq);var g=S.prog&&S.prog.get?S.prog.get(k):null;var falta=Math.max(0,(+l.cant||0)-(g?+g.qty||0:0));
           var mx=MX[o.articulo+'|'+l.pieza+'|'+w.seq];var pz=l.codigo?'C:'+l.codigo:o.articulo+'|'+l.pieza;
-          var j={k:k,o:o,l:l,w:w,tipo:w.tipo,seg:+w.seg||0,qty:falta,pr:pr,fmt:mx?'M'+mx.n:pz+'|'+w.op,mx:mx?mx.n:null,bal:mx&&mx.bal.length?mx.bal:null,prep:prepMin(o,l,w),prev:prev,txt:'OP '+o.numero+' '+o.articulo+' · '+l.pieza+' · '+w.op};
+          var j={k:k,o:o,l:l,w:w,tipo:w.tipo,seg:+w.seg||0,qty:falta,pr:prl,fmt:mx?'M'+mx.n:pz+'|'+w.op,mx:mx?mx.n:null,bal:mx&&mx.bal.length?mx.bal:null,prep:prepMin(o,l,w),prev:prev,txt:'OP '+o.numero+' '+o.articulo+' · '+l.pieza+' · '+w.op};
           if(falta>0){J.push(j);prev=j}else if(prev&&prev.qty>0){/* paso ya hecho entre pasos pendientes: no corta la cadena */}})})});return J}
 
   /* ---------- armado del plan ---------- */
@@ -114,20 +119,22 @@
       var y=R[f]||(R[f]={});if(!y[k]){var cx=1;if(pr){var pz=(pr.piezas||[]).find(function(p){return k.indexOf('C:')===0?nrm(p.codigo||'')===nrm(k.slice(2)):nrm(p.pieza||'')===nrm(k.split('|').slice(1).join('|'))});cx=+(pz&&pz.cant)||1}y[k]={key:k,pieza:o.pieza,codigo:o.codigo||null,arts:o.arts||[f],cx:cx}}});return R}
   function planPintura(RT,VT,FS){var P=S.M.productos&&S.M.productos.items||{};var LP=lineaCal('pintura');var LT={len:DAYMIN};
     /* cuándo termina el taller cada pieza (en días hábiles desde ahora) */
-    var tFin={};RT.G.forEach(function(p){RT.op[p.id].rows.forEach(function(r){var l=r.j.l;var k=l.codigo?'C:'+l.codigo:r.j.o.articulo+'|'+l.pieza;tFin[k]=Math.max(tFin[k]||0,r.fin/DAYMIN)})});
+    var tFin={},tLst={};RT.G.forEach(function(p){RT.op[p.id].rows.forEach(function(r){var l=r.j.l;var k=l.codigo?'C:'+l.codigo:r.j.o.articulo+'|'+l.pieza;var last=!(l.ops||[]).some(function(w){return w.seq>r.j.w.seq});if(!last)return;tFin[k]=Math.max(tFin[k]||0,r.fin/DAYMIN);(tLst[k]=tLst[k]||[]).push({d:r.fin/DAYMIN,q:r.j.qty})})});
+    /* lista para pintar cuando el taller sacó del último paso la cantidad que hace falta (no cuando termina la última OP de esa pieza) */
+    var rdyQ=function(k,q){var L=(tLst[k]||[]).slice().sort(function(a,b){return a.d-b.d});var acc=0;for(var i=0;i<L.length;i++){acc+=L[i].q;if(acc>=q)return L[i].d}return L.length?L[L.length-1].d:0};
     var fasonFam=function(f){return !P[f]};
-    var listo=function(key,fam){if(fasonFam(fam)){var fs=FS[fam];if(fs&&fs.fecha&&fs.fecha>today()){var d=0,g=today();while(g<fs.fecha&&d<200){g=nextHab(g);d++}return {d:d,fason:true,fecha:fs.fecha}}return {d:0,fason:true,sinFecha:!(fs&&fs.fecha)}}return {d:tFin[key]||0,sinOP:!(key in tFin)}};
+    var listo=function(key,fam,q){if(fasonFam(fam)){var fs=FS[fam];if(fs&&fs.fecha&&fs.fecha>today()){var d=0,g=today();while(g<fs.fecha&&d<200){g=nextHab(g);d++}return {d:d,fason:true,fecha:fs.fecha}}return {d:0,fason:true,sinFecha:!(fs&&fs.fecha)}}return {d:rdyQ(key,q||0),sinOP:!(key in tFin)}};
     var J=[];var PZ=piezasPint();
     /* 1) órdenes de pintura abiertas */
     var cub={};(typeof opintAbiertas==='function'?opintAbiertas():[]).forEach(function(o){var q=+o.falta;if(!(q>0))q=+o.cant||0;if(!(q>0))return;var f=null;try{f=famOpint(o)}catch(e){}
       var codes=Object.keys(S.M.vinculos.items||{}).filter(function(c){var fc=famColor(c);return fc.fam===f&&nrm(fc.col||'')===nrm(o.color||'')});var pr=prioCodigos(codes,VT)||{tier:2,fecha:o.fecha_req||'9999',orden:'',cliente:'sin pedido pendiente'};
-      var ls=listo(o.key,f);J.push({id:o.id,o:o,key:o.key,fam:f,color:o.color||'',pieza:o.pieza,qty:q,pr:pr,rdy:ls.d,ls:ls,std:stdPint(o.key)||0,nueva:false,armada:!!o.armada,txt:(o.numero||'')+' '+(o.pieza||'')});
+      var ls=listo(o.key,f,q);J.push({id:o.id,o:o,key:o.key,fam:f,color:o.color||'',pieza:o.pieza,qty:q,pr:pr,rdy:ls.d,ls:ls,std:stdPint(o.key)||0,nueva:false,armada:!!o.armada,txt:(o.numero||'')+' '+(o.pieza||'')});
       var ck=o.key+'§'+nrm(o.color||'');cub[ck]=(cub[ck]||0)+q});
     /* 2) lo que falta pintar según el pendiente: juegos por artículo y color */
     var need={};(S.P.pendiente&&S.P.pendiente.items||[]).forEach(function(r){var q=-(+r.pron||0);if(!(q>0))return;var fc=famColor(r.code);if(!fc.fam||!fc.col||fc.col==='SIN PINTAR')return;var k=fc.fam+'§'+fc.col;var y=need[k]||(need[k]={fam:fc.fam,col:fc.col,q:0,codes:[]});y.q+=q;y.codes.push(r.code)});
     (typeof oarmAbiertas==='function'?oarmAbiertas():[]).forEach(function(o){var k=(o.fam||'')+'§'+(o.color||'');if(need[k])need[k].q-=Math.max(0,+o.falta||0)});
     Object.values(need).forEach(function(y){if(!(y.q>0))return;var pzs=PZ[y.fam]?Object.values(PZ[y.fam]):[];if(!pzs.length)return;var pr=prioCodigos(y.codes,VT)||{tier:2,fecha:'9999',orden:'',cliente:'sin pedido pendiente'};
-      pzs.forEach(function(pz){var q=Math.ceil(y.q*pz.cx)-(cub[pz.key+'§'+nrm(y.col)]||0);if(!(q>0))return;var ls=listo(pz.key,y.fam);
+      pzs.forEach(function(pz){var q=Math.ceil(y.q*pz.cx)-(cub[pz.key+'§'+nrm(y.col)]||0);if(!(q>0))return;var ls=listo(pz.key,y.fam,q);
         J.push({id:'n-'+pz.key+'§'+y.col,o:null,key:pz.key,fam:y.fam,color:y.col,pieza:pz.pieza,pz:pz,qty:q,pr:pr,rdy:ls.d,ls:ls,std:stdPint(pz.key)||0,nueva:true,txt:(pz.pieza||pz.key)})})});
     /* 3) secuencia de la cadena */
     var t=0,col=null,rows=[],cambios=0,hecho={};
