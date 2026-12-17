@@ -2851,7 +2851,7 @@ render(){const M=$('#main');if(!M)return;{const dg=this.diag();if(dg){M.innerHTM
   if(this.pz&&!this.keys.length){const [oid,li]=this.pz;const o=S.ordenes.find(x=>x.id===oid);const l=o?.lineas?.[+li];
     if(!l){M.innerHTML=`<div class="op1">${head}<div class="opcard"><h2>No encuentro esta pieza</h2><p class="note">Puede que la orden esté cerrada o se haya lanzado en otra versión de la página.</p><button class="opbig sec" id="oLista">Elegir otra orden</button></div></div>`;this.bindHead();$('#oLista').onclick=()=>{location.hash='ot'};return}
     const st=l.ops.map(w=>{const h=S.prog.get(woKey(o.id,l.pieza,w.seq))?.qty||0;return {w,h,falta:Math.max(0,l.cant-h)}});const sig=st.find(x=>x.falta>0);const A=activasVivas();
-    M.innerHTML=`<div class="op1">${head}<div class="opcard"><div class="ops">OP ${esc(o.numero)}, ${esc(o.articulo)}</div><div class="opp">${esc(l.pieza)}${l.codigo?` <span class="note">${esc(l.codigo)}</span>`:''}</div><p class="note" style="margin:4px 0 0">${nf(l.cant)} piezas. Elegí la operación que vas a hacer.</p></div>
+    M.innerHTML=`<div class="op1">${head}<div class="opcard"><div class="ops">OP ${esc(o.numero)}, ${esc(o.articulo)}</div>${o.notas?`<div class="banner" style="margin:6px 0;border:2px solid var(--lamp)"><b>Observación:</b> ${esc(o.notas)}</div>`:''}<div class="opp">${esc(l.pieza)}${l.codigo?` <span class="note">${esc(l.codigo)}</span>`:''}</div><p class="note" style="margin:4px 0 0">${nf(l.cant)} piezas. Elegí la operación que vas a hacer.</p></div>
      ${st.map(x=>{const otros=A.filter(a=>a.op_id===o.id&&a.pieza===l.pieza&&a.seq==x.w.seq);return `<button class="oprow ${x===sig?'sig':''}" data-pzseq="${x.w.seq}" style="padding:14px"><b style="font-size:17px">${x.w.seq}. ${esc(tipoNombre(x.w.tipo))} ${esc(x.w.op)}</b>${x===sig?' <span class="pill lamp">sigue</span>':''}${!x.falta?' <span class="pill ok">completa</span>':''}<br><span>${nf(x.h)} hechas de ${nf(l.cant)}, faltan ${nf(x.falta)}${otros.length?`. Ahora: ${otros.map(a=>esc(persona(a.yo))).join(', ')}`:''}</span></button>`}).join('')}</div>`;
     this.bindHead();M.querySelectorAll('[data-pzseq]').forEach(b=>b.onclick=()=>{const x=st.find(z=>z.w.seq==b.dataset.pzseq);if(x&&!x.falta&&!confirm('Esa operación ya está completa. ¿Abrirla igual?'))return;this.goKeys([[oid,li,b.dataset.pzseq]])});return}
   if(!this.keys.length){M.innerHTML=`<div class="op1">${head}${this.inicio()}</div>`;this.bindHead();this.bindInicio(yo);return}
@@ -2860,7 +2860,7 @@ render(){const M=$('#main');if(!M)return;{const dg=this.diag();if(dg){M.innerHTM
   const enc=this.mismo(mio)?mio:null;const multi=C.length>1;
   const infoUna=({c})=>{const {o,l,w}=c;const p=S.prog.get(woKey(o.id,l.pieza,w.seq));const h=p?p.qty:0;const falta=Math.max(0,l.cant-h);const i=l.ops.indexOf(w);
     return multi?`<div class="opline"><div><b>OP ${esc(o.numero)}</b> ${esc(o.articulo)}<br><span>${esc(l.pieza)}, ${esc(w.op)}</span></div><div style="text-align:right"><b>${nf(falta)}</b><br><span>faltan de ${nf(l.cant)}</span></div></div>`
-    :`${!enc&&!ALT?avisoOrden(o,l,w):''}<div class="opt">${esc(tipoNombre(ALT?'LA':w.tipo))} <span>${esc(ALT?ALT.op:w.op)}</span></div><div class="ops">OP ${esc(o.numero)}, ${esc(o.articulo)}</div><div class="opp">${esc(l.pieza)} <span class="note">ruta: ${l.ops.map(x=>x.seq==w.seq?'<b>'+esc(x.op)+'</b>':esc(x.op)).join(' › ')}</span></div>
+    :`${!enc&&!ALT?avisoOrden(o,l,w):''}<div class="opt">${esc(tipoNombre(ALT?'LA':w.tipo))} <span>${esc(ALT?ALT.op:w.op)}</span></div><div class="ops">OP ${esc(o.numero)}, ${esc(o.articulo)}</div>${o.notas?`<div class="banner" style="margin:6px 0;border:2px solid var(--lamp)"><b>Observación:</b> ${esc(o.notas)}</div>`:''}<div class="opp">${esc(l.pieza)} <span class="note">ruta: ${l.ops.map(x=>x.seq==w.seq?'<b>'+esc(x.op)+'</b>':esc(x.op)).join(' › ')}</span></div>
      <div class="opnums"><div><b>${nf(l.cant)}</b><span>pedidas</span></div><div><b>${nf(h)}</b><span>hechas</span></div><div><b class="${falta?'':'good'}">${nf(falta)}</b><span>faltan</span></div></div>
      <p class="note" style="margin:6px 0 0">${(ALT?ALT.seg:w.seg)?`Estándar ${nf(3600/(ALT?ALT.seg:w.seg))} por hora. `:''}Viene de ${l.ops[i-1]?esc(l.ops[i-1].op):'materia prima'}, sigue en ${l.ops[i+1]?esc(l.ops[i+1].op):'pintura'}.</p><a class="btn link" style="padding-left:0" href="#ot/p/${encodeURIComponent(o.id)}/${o.lineas.indexOf(l)}">Ver todas las operaciones de esta pieza</a>`};
   const info=`<div class="opcard">${ALT?`<p style="margin:0 0 8px"><span class="pill lamp">proceso alternativo</span> <b>Láser en lugar de ${esc(ALT.reemp)}</b>. Lo que cortes acá se descuenta de la guillotina y sigue al paso siguiente.</p>`:''}${multi?`<div class="opt">${esc(tipoNombre(tipo))} <span>cama compartida</span></div><p class="note" style="margin:4px 0 8px">${C.length} órdenes en la misma tarea. El tiempo se reparte entre ellas según lo producido.</p>`:''}${C.map(infoUna).join('')}
@@ -6846,7 +6846,7 @@ route();
 </script>
 <script src="reporte.js"></script>
 <script src="planificacion-taller.js?v=2026120908"></script>
-<script src="cola-taller.js?v=2026121702"></script>
+<script src="cola-taller.js?v=2026121703"></script>
 <script src="plan-taller.js?v=2026121407"></script>
 <script src="pareto-taller.js?v=2026121104"></script>
 </body>
