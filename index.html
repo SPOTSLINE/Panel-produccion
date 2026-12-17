@@ -2988,8 +2988,13 @@ new MutationObserver(()=>{document.querySelectorAll('table').forEach(t=>{if(t.da
 function ctxKey(key){if(!key)return null;const [oid,li,seq]=key;const o=S.ordenes.find(x=>x.id===oid);const l=o?.lineas[+li];const w=l?.ops.find(x=>x.seq==seq);return w?{o,l,w}:null}
 function setActiva(cur,id){if(!S.db)return;const c=ctxKey((cur.keys&&cur.keys[0])||cur.key);const d={activo:true,yo:cur.yo,maq:cur.maq||'',ini:cur.ini,fecha:cur.fecha,tipo:cur.tipo,motivo:cur.motivo||null,key:(cur.keys&&cur.keys[0])||cur.key||null,pausa:cur.pausa||0,parcial:cur.parcial||null,ts:new Date().toISOString()};
   if(c)Object.assign(d,{op_id:c.o.id,op_numero:c.o.numero,articulo:c.o.articulo,pieza:c.l.pieza,seq:c.w.seq,paso:c.w.op});if(cur.keys&&cur.keys.length>1){d.extra=cur.keys.slice(1).map(k=>{const x=ctxKey(k);return x?{op_id:x.o.id,op_numero:x.o.numero,pieza:x.l.pieza,seq:x.w.seq}:null}).filter(Boolean)}S.db.collection('activas').doc(id||uidShort()).set(d).catch(()=>{})}
-function clearActiva(id){if(!S.db)return;S.db.collection('activas').doc(id||uidShort()).set({activo:false,ts:new Date().toISOString()}).catch(()=>{})}
-function activasVivas(){return (S.activas||[]).filter(a=>a.activo&&a.fecha&&a.fecha>=addDays(today(),-1))}
+/* (2026-12-17) si falla la escritura (señal o sesión del celular), reintenta en vez de dejar la tarea colgada en "Trabajando ahora" */
+function clearActiva(id){if(!S.db)return;id=id||uidShort();const go=n=>S.db.collection('activas').doc(id).set({activo:false,ts:new Date().toISOString()}).catch(()=>{if(n<6)setTimeout(()=>go(n+1),[3,10,30,60,120,300][n]*1000)});go(0)}
+/* (2026-12-17) una tarea abierta que ya tiene su registro guardado (mismo operario, día y hora de inicio, guardado después) se da por cerrada:
+   pasa cuando el celular guardó el registro pero no pudo avisar que terminó. El planificador la limpia sola. */
+let _avReg={v:-1,s:null};const _avLimp=new Set();
+function activaRegistrada(a){if(_avReg.v!==DV||!_avReg.s){const s=new Map();for(const e of entries()){if(!e.operario||!e.ini||!e.fecha)continue;const k=e.operario+'|'+e.fecha+'|'+e.ini;const ts=e.ts||'';if(!s.has(k)||s.get(k)<ts)s.set(k,ts)}_avReg={v:DV,s}}const ts=_avReg.s.get(a.yo+'|'+a.fecha+'|'+a.ini);return !!ts&&ts>(a.ts||'')}
+function activasVivas(){return (S.activas||[]).filter(a=>{if(!(a.activo&&a.fecha&&a.fecha>=addDays(today(),-1)))return false;if(activaRegistrada(a)){if(S.canPlan&&a.id&&!_avLimp.has(a.id)){_avLimp.add(a.id);setTimeout(()=>clearActiva(a.id),0)}return false}return true})}
 function transcurrido(a){const now=new Date();const [h,m]=String(a.ini||'0:0').split(':').map(Number);const st=new Date(a.fecha+'T00:00:00');st.setHours(h,m,0,0);const min=Math.max(0,Math.round((now-st)/60000));return min}
 const durTxt=m=>m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min';
 function htmlActivas(){const A=activasVivas().slice().sort((a,b)=>String(a.maq).localeCompare(String(b.maq),'es',{numeric:true}));
