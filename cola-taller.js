@@ -119,7 +119,7 @@
     var quien=typeof persona==='function'?persona(u.operario):'';return {min:Math.round(+u.min),ref:'último: '+Math.round(+u.min)+' min el '+(typeof fmtD==='function'?fmtD(u.fecha):u.fecha)+(u.centro?' en '+u.centro:'')+(quien&&u.operario!==pid?' ('+quien+')':'')}}
   function filaPrep(r,z,ed){return '<tr'+(ed?' draggable="true" data-cqr="'+E(z.id)+'"':'')+'><td class="cqd" style="white-space:nowrap">'+(ed?'<span style="opacity:.55;cursor:grab">⋮⋮</span> ':'')+(r.maq?'<b>'+E(r.maq)+'</b> ':'')+E(cuando(r.ini))+'–'+E(cuando(r.fin))+'</td>'+
       '<td><span class="pill lamp">preparación</span> <b>'+E(z.txt)+'</b>'+(ed?'<br><input data-cqo="'+E(z.id)+'" value="'+E(z.obs||'')+'" placeholder="Matriz / detalle (opcional)" style="width:220px;max-width:100%;padding:2px 4px;margin-top:2px">':(z.obs?' · '+E(z.obs):''))+'</td>'+
-      '<td style="white-space:nowrap"><input type="number" min="0" step="5" data-cqm="'+E(z.id)+'" value="'+Math.round(+z.min||0)+'" '+(ed?'':'disabled')+' title="Minutos estimados del cambio"> <span class="cqd">min</span>'+(z.ref?'<div class="cqd">'+E(z.ref)+'</div>':'')+'</td>'+
+      '<td style="white-space:nowrap"><input type="number" min="0" step="5" data-cqpm="'+E(z.id)+'" value="'+Math.round(+z.min||0)+'" '+(ed?'':'disabled')+' title="Minutos estimados del cambio"> <span class="cqd">min</span>'+(z.ref?'<div class="cqd">'+E(z.ref)+'</div>':'')+'</td>'+
       '<td style="white-space:nowrap">'+(ed?'<span class="cqb"><button class="btn" data-cqu="'+E(z.id)+'" title="Antes">▲</button><button class="btn" data-cqdn="'+E(z.id)+'" title="Después">▼</button></span> <button class="btn link" data-cqx="'+E(z.id)+'">quitar</button>':'')+'</td></tr>'}
   function tarjeta(p,PR,prevMap){var pid=p.id;var x=items()[pid]||{};var ed=!!S.canPlan;var maq=(x.maq||[]);var A=activasVivas().filter(function(a){return a.yo===pid});
     if(!maq.some(Boolean)){var am=[];A.forEach(function(a){if(esTaller(a.maq)&&am.indexOf(a.maq)<0)am.push(a.maq)});maq=am}
@@ -196,7 +196,7 @@
     q('[data-cqq]').forEach(function(i){i.onchange=function(){var id=i.dataset.cqq;var a=null;var R=calcular();for(var p in R)R[p].forEach(function(y){if(y.z.id===id)a=y});var h=a?a.h:0;var v=Math.max(0,Math.round(+i.value||0));
       mut(function(d){var f=buscar(d,id);if(!f)return false;if(!v){f.T.splice(f.i,1);return}f.z.qty=h+v})}});
     q('[data-cqc]').forEach(function(i){i.onchange=function(){var id=i.dataset.cqc;var v=Math.max(0,Math.round(+i.value||0));mut(function(d){var f=buscar(d,id);if(!f)return false;f.z.cm=v})}});
-    q('[data-cqm]').forEach(function(i){i.onchange=function(){var id=i.dataset.cqm;var v=Math.max(0,Math.round(+i.value||0));mut(function(d){var f=buscar(d,id);if(!f)return false;f.z.min=v})}});
+    q('[data-cqpm]').forEach(function(i){i.onchange=function(){var id=i.dataset.cqpm;var v=Math.max(0,Math.round(+i.value||0));mut(function(d){var f=buscar(d,id);if(!f)return false;f.z.min=v})}});
     q('[data-cqo]').forEach(function(i){i.onchange=function(){var id=i.dataset.cqo;var v=String(i.value||'').trim();mut(function(d){var f=buscar(d,id);if(!f)return false;if(v)f.z.obs=v;else delete f.z.obs})}});
     q('[data-cqk]').forEach(function(s){s.onchange=function(){var id=s.dataset.cqk;mut(function(d){var f=buscar(d,id);if(!f)return false;if(s.value)f.z.maq=s.value;else delete f.z.maq})}});
     q('[data-cqh]').forEach(function(i){i.onchange=function(){var pid=i.dataset.cqh;var v=Math.max(0,Math.min(6,Math.round(+i.value||0)));mut(function(d){var x=it(d,pid);if(v)x.hx={f:today(),h:v};else delete x.hx})}});
