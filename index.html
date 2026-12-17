@@ -1465,6 +1465,43 @@ function parseOdoo(buf){
 }
 async function nextNumero(extra=0){const mx=S.ordenes.reduce((a,o)=>Math.max(a,parseInt(String(o.numero).replace(/\D/g,''),10)||0),1000);return String(mx+1+extra)}
 
+/* simulador de ocupación (2026-12-17): cuánto carga la planta una venta hipotética (taller por tipo de máquina, pintura y armado),
+   con las rutas y estándares del maestro, sumado a lo que ya está cargado. No crea nada. */
+const SIM={txt:'',res:null,
+resolver(q){const P=S.M.productos?.items||{};const VC=S.M.vinculos?.items||{};const s=String(q||'').trim();if(!s)return null;const U=s.toUpperCase();
+  let fam=P[U]?U:(Object.keys(P).find(f=>nrm(f)===nrm(s))||null);let code=null;
+  if(!fam){const c=VC[U]?U:Object.keys(VC).find(k=>nrm(k)===nrm(s));if(c&&P[VC[c]]){fam=VC[c];code=c}}
+  if(!fam)return null;if(!code){const cs=Object.keys(VC).filter(k=>VC[k]===fam);code=cs.find(c=>stdArm(c))||cs[0]||null}return {fam,code}},
+leer(txt){return String(txt||'').split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(.*?)[\s;,\t]+([\d.]+)\s*$/);return m?{q:m[1].trim(),n:parseInt(m[2].replace(/\./g,''),10)||0}:{q:l,n:0}})},
+calc(lines){const P=S.M.productos?.items||{};const sh=compartidas();const hist=new Set((S.opint||[]).map(o=>o.key));const tal={},rows=[];let pintH=0,armH=0;
+  for(const ln of lines){const r=this.resolver(ln.q);if(!r||!(ln.n>0)){rows.push({...ln,err:!r?'no está en el maestro ni vinculado':'falta la cantidad'});continue}
+    const pr=P[r.fam];const th={};let tTot=0,ph=0;const sin=[];
+    for(const p of pr.piezas||[]){const n=ln.n*(+p.cant||1);for(const w of p.ops||[]){const tp=w.tipo||w.op;if(!w.seg){sin.push(p.pieza+' '+w.op);continue}const h=n*w.seg/3600;th[tp]=(th[tp]||0)+h;tal[tp]=(tal[tp]||0)+h;tTot+=h}
+      const k=pzKey(r.fam,p,sh,true);if(hist.has(k)){const s=stdPint(k);if(s)ph+=n/s;else sin.push(p.pieza+' pintura')}}
+    const sa=r.code?stdArm(r.code):null;const ah=sa?ln.n/sa:0;if(!sa)sin.push('armado');pintH+=ph;armH+=ah;rows.push({...ln,...r,th,tTot,ph,ah,sin})}
+  return {tal,pintH,armH,rows}},
+cargaActual(){const out={pint:0,arm:0,dot:8,armHs:5.5,pintHs:7.5};
+  try{const D=PLP.data();out.pintHs=+D.hsDia||7.5;const av=PLP.avance((D.importado||'').slice(0,10)||today());for(const it of D.items||[]){if(it.hecho)continue;const f=Math.max(0,(+it.cant||0)-(av[it.id]||0));const s=PLP.std(it);if(f&&s)out.pint+=f/s}}catch(e){}
+  try{const c=cfgA('armado');out.armHs=Math.max(1,(toMin(c.fin)-toMin(c.ini)-(+c.pausa||0))/60);const D=PLA.data();const desde=(D.importado||'').slice(0,10)||today();for(const L of D.lineas||[]){const dot=(L.items||[]).find(i=>i.dot)?.dot;if(dot&&L.id==='armado1')out.dot=+dot;const av=PLA.avance(L,desde);for(const it of L.items||[]){if(it.hecho)continue;const f=Math.max(0,(+it.cant||0)-(av[it.id]||0));const s=PLA.std(it);if(f&&s)out.arm+=f/s}}}catch(e){}
+  return out},
+render(B){if(!B)return;const R=this.res;const T=S.M.centros?.tipos||{};const H=params().dias||10;const pend=pendientesPorTipo();const CA=this.cargaActual();
+  let sec='',prod='',res='';
+  if(R){const rows=[];for(const t of new Set([...Object.keys(R.tal),...Object.keys(pend).filter(t=>pend[t].hs>0.01&&R.tal[t])])){const cap=(T[t]?.puestos||1)*(T[t]?.horas_dia||7.5);rows.push({n:'Taller · '+tipoNombre(t),ya:(pend[t]?.hs||0)/cap,nu:(R.tal[t]||0)/cap,h:R.tal[t]||0,u:'h máquina',cap:cap+' h/día'})}
+    rows.sort((a,b)=>(b.ya+b.nu)-(a.ya+a.nu));
+    rows.push({n:'Pintura (cadena)',ya:CA.pint/CA.pintHs,nu:R.pintH/CA.pintHs,h:R.pintH,u:'h de cadena',cap:nf(CA.pintHs,2)+' h/día'});
+    const capA=CA.dot*CA.armHs;rows.push({n:'Armado',ya:CA.arm/capA,nu:R.armH/capA,h:R.armH,u:'h persona',cap:CA.dot+' personas × '+nf(CA.armHs,1)+' h'});
+    const top=rows.reduce((a,r)=>!a||(r.ya+r.nu)>(a.ya+a.nu)?r:a,null);const topN=rows.reduce((a,r)=>!a||r.nu>a.nu?r:a,null);const d1=x=>(Math.round(x*10)/10).toLocaleString('es-AR');
+    res=`<p style="margin:6px 0 10px">Esta venta suma <b>${d1(topN?topN.nu:0)} días hábiles</b> en el sector más cargado por ella (<b>${esc(topN?topN.n:'–')}</b>). Con lo que ya está cargado, el cuello de botella queda en <b>${esc(top?top.n:'–')}</b> con <b class="${top&&top.ya+top.nu>H?'poor':''}">${d1(top?top.ya+top.nu:0)} días</b> (horizonte del plan: ${H} días).</p>`;
+    sec=`<div class="tw"><table><tr><th>Sector</th><th class="n">Ya cargado (días)</th><th class="n">Esta venta</th><th class="n">Esta venta (días)</th><th class="n">Total (días)</th><th style="min-width:160px">Ocupación del horizonte</th><th class="note">Capacidad</th></tr>${rows.map(r=>{const tot=r.ya+r.nu;const w=x=>Math.min(100,x/H*100);return `<tr><td><b>${esc(r.n)}</b></td><td class="n">${d1(r.ya)}</td><td class="n">${nf(r.h,1)} ${esc(r.u)}</td><td class="n"><b>${d1(r.nu)}</b></td><td class="n ${tot>H?'poor':''}"><b>${d1(tot)}</b></td><td><div style="position:relative;height:10px;background:var(--line,#333);border-radius:5px;overflow:hidden"><i style="position:absolute;left:0;top:0;bottom:0;width:${w(r.ya)}%;background:var(--muted,#888);opacity:.5"></i><i style="position:absolute;top:0;bottom:0;left:${w(r.ya)}%;width:${Math.max(0,w(tot)-w(r.ya))}%;background:var(--lamp)"></i></div><span class="note">${pct(tot/H)}</span></td><td class="note">${esc(r.cap)}</td></tr>`}).join('')}</table></div>`;
+    prod=`<h3 style="margin:16px 0 6px">Por producto</h3><div class="tw"><table><tr><th>Producto</th><th>Listado</th><th class="n">Cant.</th><th class="n">Taller (h)</th><th>Máquinas</th><th class="n">Pintura (h)</th><th class="n">Armado (h persona)</th><th>Avisos</th></tr>${R.rows.map(r=>r.err?`<tr><td><b>${esc(r.q)}</b></td><td colspan="7"><span class="pill bad">${esc(r.err)}</span></td></tr>`:`<tr><td><b>${esc(r.q)}</b>${r.code&&nrm(r.code)!==nrm(r.q)?`<br><span class="note">armado como ${esc(r.code)}</span>`:''}</td><td class="note">${esc(r.fam)}</td><td class="n">${nf(r.n)}</td><td class="n">${nf(r.tTot,1)}</td><td class="note">${Object.entries(r.th).sort((a,b)=>b[1]-a[1]).map(([t,h])=>esc(t)+' '+nf(h,1)).join(', ')}</td><td class="n">${nf(r.ph,1)}</td><td class="n">${nf(r.ah,1)}</td><td>${r.sin.length?`<span class="pill lamp" title="${esc(r.sin.join(', '))}">sin estándar: ${esc(r.sin.slice(0,3).join(', '))}${r.sin.length>3?'…':''}</span>`:''}</td></tr>`).join('')}</table></div>`}
+  B.innerHTML=`<section class="panel"><h2 style="margin-top:0">Simulador de ocupación</h2>
+   <p class="note">Escribí un producto por renglón con la cantidad (por ejemplo <b>BELL08 100</b>). Sirve el listado del maestro o el código de Odoo; también podés pegar dos columnas de Excel. Se calcula con las rutas y estándares del maestro: horas de cada tipo de máquina del taller, horas de cadena de pintura y horas persona de armado, y se suma a lo que ya está cargado (órdenes en curso, plan de pintura y plan de armado). No crea órdenes ni cambia nada.</p>
+   <div class="row" style="align-items:flex-start;gap:12px;flex-wrap:wrap"><label class="f" style="flex:1 1 260px;max-width:380px">Productos y cantidades<textarea id="simT" rows="9" placeholder="BELL08 100&#10;BELL01 100&#10;BELL02 100&#10;BELL06 100">${esc(this.txt)}</textarea></label>
+    <div style="flex:2 1 420px">${R?res:'<p class="note">Cargá los productos y tocá Calcular.</p>'}</div></div>
+   <div class="row" style="gap:8px;margin:8px 0 12px"><button class="btn" id="simGo">Calcular</button>${R?'<button class="btn sec" id="simX">Limpiar</button>':''}</div>
+   ${sec}${prod}</section>`;
+  $('#simGo').onclick=()=>{this.txt=$('#simT').value;const L=this.leer(this.txt);if(!L.length){toast('Escribí al menos un producto con su cantidad');return}this.res=this.calc(L);this.render(B)};
+  const x=$('#simX');if(x)x.onclick=()=>{this.txt='';this.res=null;this.render(B)}}};
 V.fabrica={sel:new Set(),open:null,
 mount(){const P=params();
   $('#main').innerHTML=header('Planificación','Importá el pendiente, revisá qué órdenes de producción conviene lanzar y seguí el estado de las que ya están en curso, todo en un solo lugar.')+
@@ -2147,7 +2184,7 @@ V.plan={tab:'lanzar',
 mount(sel){if(sel){this.tab='curso';V.planificacion.sel=sel}
   V.fabrica.mount();
   const cap=$('#fCap');
-  cap.insertAdjacentHTML('beforebegin','<div class="kpis" id="pK"></div><div class="tabs ptabs" id="pTabs"><button data-pt="lanzar">A lanzar</button><button data-pt="curso">En curso</button><button data-pt="term">Stock terminado</button><button data-pt="manual">Orden manual</button></div><div id="paneL"></div><div id="paneC"></div><div id="paneT"></div><div id="paneN"></div>');
+  cap.insertAdjacentHTML('beforebegin','<div class="kpis" id="pK"></div><div class="tabs ptabs" id="pTabs"><button data-pt="lanzar">A lanzar</button><button data-pt="curso">En curso</button><button data-pt="term">Stock terminado</button><button data-pt="manual">Orden manual</button><button data-pt="sim">Simulador</button></div><div id="paneL"></div><div id="paneC"></div><div id="paneT"></div><div id="paneN"></div><div id="paneS"></div>');
   const L=$('#paneL');L.appendChild(cap);L.insertAdjacentHTML('beforeend','<style>#paneL.vl-art #fSug tr[data-open^="C:"]{display:none}#paneL.vl-pz #fSug tr[data-open]:not([data-open^="C:"]){display:none}</style><div class="tabs" id="pSub" style="margin:4px 0 10px;flex-wrap:wrap"><button data-vl="art">Artículos</button><button data-vl="pz">Piezas compartidas</button><button data-vl="cod">Por código</button></div>');L.appendChild($('#fSug'));L.insertAdjacentHTML('beforeend','<div id="fCod" class="hide"></div>');L.appendChild($('#fVinc'));
   L.querySelectorAll('[data-vl]').forEach(b=>b.onclick=()=>this.vista(b.dataset.vl));
   /* "Seleccionar todas" marca solo lo que se ve en la solapa (artículos o piezas) */
@@ -2160,7 +2197,7 @@ mount(sel){if(sel){this.tab='curso';V.planificacion.sel=sel}
   $('#pTabs').querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{this.tab=b.dataset.pt;this.show()});
   this.show();this.update();this.vista(this.vl||'art')},
 show(){if(this.tab==='curso'&&(V.planificacion.tipo||V.planificacion.flt==='vencidas'))setTimeout(()=>{try{$('#pTabs').scrollIntoView({block:'start'})}catch(e){}},40);document.querySelectorAll('#pTabs [data-pt]').forEach(b=>b.classList.toggle('on',b.dataset.pt===this.tab));
-  $('#paneL').classList.toggle('hide',this.tab!=='lanzar');$('#paneC').classList.toggle('hide',this.tab!=='curso');$('#paneN').classList.toggle('hide',this.tab!=='manual');$('#paneT').classList.toggle('hide',this.tab!=='term')},
+  $('#paneL').classList.toggle('hide',this.tab!=='lanzar');$('#paneC').classList.toggle('hide',this.tab!=='curso');$('#paneN').classList.toggle('hide',this.tab!=='manual');$('#paneT').classList.toggle('hide',this.tab!=='term');{const ps=$('#paneS');if(ps){ps.classList.toggle('hide',this.tab!=='sim');if(this.tab==='sim')SIM.render(ps)}}},
 update(){if(!$('#pK'))return;V.fabrica.update();V.planificacion.update();V.disp.update();{const pa=$('#pAct');if(pa){pa.innerHTML=htmlActivas();bindActivas(pa)}}
   const R=V.fabrica.R;const nL=R?R.sug.filter(s=>s.act.length||s.ajustado).length:0;const ab=S.ordenes.filter(abierta);const late=ab.filter(o=>o.fecha_req<today()).length;
   const hs=Object.values(pendientesPorTipo()).reduce((a,x)=>a+x.hs,0);const av=ab.length?ab.reduce((a,o)=>a+opAvance(o),0)/ab.length:null;
