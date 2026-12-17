@@ -1476,6 +1476,11 @@ mount(){const P=params();
    <div id="fCap"></div><div id="fSug"></div><div id="fVinc"></div>`;
   ['xCob','xRed','xDias','xPla','xCons'].forEach(i=>{const el=$('#'+i);el.onchange=()=>{if(!S.canPlan){toast('Solo el planificador puede cambiar los parámetros');this.update();return}this.saveParams()}});
   this.mountImport();this.update()},
+/* buscador de órdenes sugeridas (2026-12-17): filtra en pantalla las filas de Artículos y Piezas compartidas; todas las palabras tienen que aparecer */
+filtroSug(pos){const box=$('#fSug');if(!box)return;const i=$('#fSugQ');if(i){i.oninput=()=>{this.qs=i.value;this.filtroSug()};if(pos!=null){i.focus();try{i.setSelectionRange(pos,pos)}catch(e){}}}
+  const W=String(this.qs||'').trim().split(/\s+/).map(nrm).filter(Boolean);let n=0;
+  box.querySelectorAll('tr[data-open]').forEach(tr=>{const ok=!W.length||W.every(w=>(tr.dataset.q||'').includes(w));tr.style.display=ok?'':'none';const nx=tr.nextElementSibling;if(nx&&!nx.dataset.open&&nx.querySelector('td[colspan]'))nx.style.display=ok?'':'none';if(ok&&tr.offsetParent!==null)n++});
+  const c=$('#fSugN');if(c)c.textContent=W.length?(n?n+(n===1?' coincide':' coinciden'):'Nada coincide en esta pestaña'):''},
 async saveParams(){const p={cobertura:Math.max(0,+$('#xCob').value||0),redondeo:Math.max(1,parseInt($('#xRed').value,10)||1),dias:Math.max(1,parseInt($('#xDias').value,10)||1),plazo:Math.max(1,parseInt($('#xPla').value,10)||1),consolidar:$('#xCons').checked};
   try{await S.db.doc('planificacion/parametros').set(p);toast('Parámetros guardados')}catch(e){toast('No se pudo guardar')}},
 mountImport(){const b=$('#fImp');
@@ -1516,18 +1521,19 @@ update(){if(!$('#fSug'))return;this.info();{const P0=params();const m={xCob:P0.c
    <i style="position:absolute;left:0;top:0;bottom:0;width:${Math.min(100,r.ya/r.cap*100)}%;opacity:.35"></i><i style="position:absolute;top:0;bottom:0;left:${Math.min(100,r.ya/r.cap*100)}%;width:${Math.max(0,Math.min(100,(r.ya+r.nu)/r.cap*100)-Math.min(100,r.ya/r.cap*100))}%;background:var(--lamp);opacity:.9"></i></div>
    <span style="text-align:right" class="${u>1?'poor':''}">${(Math.round(u*P.dias*10)/10).toLocaleString('es-AR')} días de ${P.dias}</span></div>`}).join('')}</div>`:'<p class="note">Seleccioná órdenes sugeridas para ver cómo cargan cada tipo de máquina.</p>'}</section>`;
   const sinStd=conAct.reduce((a,s)=>a+s.sin,0);
-  $('#fSug').innerHTML=`<section class="panel"><div class="pzh" style="align-items:center;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">Órdenes sugeridas <span class="note">${conAct.length}</span></h2>
+  const fqA=document.activeElement&&document.activeElement.id==='fSugQ'?document.activeElement.selectionStart:null;
+  $('#fSug').innerHTML=`<section class="panel"><div class="pzh" style="align-items:center;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">Órdenes sugeridas <span class="note">${conAct.length}</span></h2><label class="f" style="flex:1 1 220px;max-width:360px;margin:0 12px">Buscar<input id="fSugQ" value="${esc(this.qs||'')}" placeholder="Artículo, pieza o código (p. ej. base broc)" autocomplete="off"><span class="note" id="fSugN"></span></label>
    <span class="row" style="gap:8px">${S.canPlan?`<button class="btn sec sm" id="sAll">${selN===conAct.length&&selN?'Quitar selección':'Seleccionar todas'}</button><button class="btn" id="sGoL">Lanzar ${selN||''} ${selN===1?'orden':'órdenes'}</button>`:''}</span></div>
    ${sinStd?`<p class="note poor" style="margin-top:0">${sinStd} pasos de estas órdenes no tienen tiempo estándar y no suman horas.</p>`:''}
    <p class="note" style="margin-top:0">Ordenadas por el pedido de venta más antiguo que todavía hay que fabricar.${ANT.nota()}</p><div class="tw"><table><tr><th></th><th>Orden</th><th class="n">Faltante</th><th class="n" title="Días del pedido de venta más antiguo de este artículo que todavía hay que fabricar (pendiente del panel de Ventas)">Pedido más antiguo</th><th class="n">A fabricar</th><th class="n">Hs std</th><th>Máquinas</th></tr>
    ${conAct.map(s=>{const on=this.sel.has(s.id);const op=this.open===s.id;const main=Object.entries(s.hs).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([t,h])=>`${esc(t)} ${nf(h,1)}`).join(', ');
      const piezasTxt=(s.tipo==='lote'?`${nf(s.lines[0].cant)} ${esc(s.pieza)}`:`${s.act.length} ${s.act.length===1?'pieza':'piezas'}`)+(s.lotes>1?` <span class="pill">${s.lotes} lotes</span>`:'')+(s.lines.some(X=>X&&X.ajustado)?' <span class="pill lamp">ajustado</span>':'');
-     return `<tr class="click" data-open="${esc(s.id)}"><td onclick="event.stopPropagation()">${S.canPlan?`<input type="checkbox" data-sel="${esc(s.id)}" ${on?'checked':''} style="width:auto">`:''}</td>
+     return `<tr class="click" data-open="${esc(s.id)}" data-q="${esc(nrm([s.titulo,s.pieza,...(s.codes||[]).flatMap(c=>[c.code,c.nombre]),...(s.lines||[]).filter(Boolean).flatMap(X=>[X.pieza,X.codigo,...(X.dest||[]).map(d=>d.fam)]),...(s.dest||[]).map(d=>d.fam)].filter(Boolean).join(' ')))}"><td onclick="event.stopPropagation()">${S.canPlan?`<input type="checkbox" data-sel="${esc(s.id)}" ${on?'checked':''} style="width:auto">`:''}</td>
      <td><b>${esc(s.titulo)}</b> ${s.tipo==='lote'?`<span class="pill lamp">lote compartido, ${s.dest.length} artículos</span>`:''}${s.tipo==='articulo'&&s.compartidas.length&&P.consolidar?` <span class="note">+${s.compartidas.length} en lote</span>`:''}${(()=>{const os=[...new Set([...s.lines,...(s.compartidas||[])].filter(Boolean).flatMap(X=>X.opsCurso||[]))];return os.length?` <span class="pill" title="Órdenes abiertas que ya cubren parte del faltante: se descuentan de lo que hay que fabricar">en curso: OP ${esc(os.slice(0,3).join(', '))}${os.length>3?'…':''}</span>`:''})()}</td>
      <td class="n">${nf(s.falta)}</td><td class="n" title="${esc(ANT.tip(antS[s.id]))}">${ANT.cel(antS[s.id])}</td><td class="n">${piezasTxt}</td><td class="n">${nf(s.hsTot,1)}</td><td class="note">${main}</td></tr>
      ${op?`<tr><td></td><td colspan="6">${this.detalle(s)}</td></tr>`:''}`}).join('')}</table></div>
    ${cubiertas.length?`<p class="note" style="margin-top:12px">${cubiertas.length} artículos con faltante ya están cubiertos por órdenes en curso, stock en proceso o lotes compartidos: ${cubiertas.slice(0,12).map(s=>esc(s.titulo)).join(', ')}${cubiertas.length>12?'…':''}.</p>`:''}</section>`;
-  bindGo($('#fCap'));
+  bindGo($('#fCap'));this.filtroSug(fqA);
   $('#fSug').querySelectorAll('[data-open]').forEach(r=>r.onclick=()=>{this.open=this.open===r.dataset.open?null:r.dataset.open;this.update()});
   $('#fSug').querySelectorAll('[data-sel]').forEach(c=>c.onchange=()=>{c.checked?this.sel.add(c.dataset.sel):this.sel.delete(c.dataset.sel);this.update()});
   $('#fSug').querySelectorAll('[data-stock]').forEach(i=>i.onchange=()=>this.saveStock(i.dataset.stock,i.value));
