@@ -459,6 +459,7 @@ function recompute(){DV++;
   for(const e of entries()){ if(e.tipo!=='prod'||!e.op_id)continue;
     const k=woKey(e.op_id,e.pieza,e.seq);const x=m.get(k)||{qty:0,scrap:0,min:0,std:0};
     x.qty+=+e.qty||0;x.scrap+=+e.scrap||0;x.min+=+e.min||0;x.std+=+e.std_min||0;m.set(k,x)}
+  for(const o of S.ordenes||[]){const A=o.ajustes;if(!A)continue;for(const [pk,q] of Object.entries(A)){const i=pk.lastIndexOf('|');if(i<0||!(+q))continue;const k=woKey(o.id,pk.slice(0,i),pk.slice(i+1));const x=m.get(k)||{qty:0,scrap:0,min:0,std:0};x.qty+=+q;x.aj=(x.aj||0)+(+q);m.set(k,x)}}
   S.prog=m;
   programarResumenGeneral();
 }
@@ -497,9 +498,24 @@ const defectosDe=a=>(a==='pintura'?S.M.motivos_pintura?.defectos:a==='armado'?S.
 function selMotivos(a,id,val){const M=motivosDe(a);const G=[...new Set(M.map(m=>m.grupo||''))];return `<select id="${id}">${G.map(g=>`<optgroup label="${esc(g||'Motivos')}">${M.filter(m=>(m.grupo||'')===g).map(m=>`<option value="${esc(m.id)}" ${m.id===val?'selected':''}>${esc(m.nombre)}</option>`).join('')}</optgroup>`).join('')}</select>`}
 
 /* ---------- tubo ---------- */
+/* ajuste manual del avance de un paso (2026-12-17): el planificador carga cuántas hay hechas en un paso que no se registró (p. ej. piezas que no pasaron por guillotina).
+   Se guarda en la orden (ajustes[pieza|seq]) como diferencia con lo registrado; suma al avance del paso pero no a horas ni eficiencia. */
+function ajustarPaso(oid,li,seq){const o=S.ordenes.find(x=>x.id===oid);if(!o||!S.canPlan)return;const l=o.lineas[li];const w=l&&l.ops.find(z=>String(z.seq)===String(seq));if(!w)return;const pk=l.pieza+'|'+w.seq;
+  const p=S.prog.get(woKey(o.id,l.pieza,w.seq))||{qty:0};const aj=+((o.ajustes||{})[pk])||0;const reg=Math.max(0,(p.qty||0)-aj);
+  const m=document.createElement('div');m.className='modal';
+  m.innerHTML=`<div class="dlg" style="width:min(480px,100%)"><div class="pzh" style="align-items:center"><h2 style="margin:0">Ajustar avance · ${esc(w.op)}</h2><button class="btn link" data-x>Cerrar</button></div>
+   <p class="note">OP ${esc(o.numero)} ${esc(o.articulo||'')} · ${esc(l.pieza)} · paso ${esc(w.op)} (orden de ${nf(l.cant)} piezas).<br>Registrado por operarios: <b>${nf(reg)}</b>${aj?` · ajuste manual actual: <b>+${nf(aj)}</b>`:''}</p>
+   <label class="f">Piezas hechas en este paso (total)<input type="number" min="0" step="1" id="ajQ" value="${p.qty||0}"></label>
+   <p class="note">Se guarda la diferencia con lo registrado como ajuste del planificador: cuenta para el avance y lo pendiente, no para horas ni eficiencia.</p><div class="err" id="ajE"></div>
+   <div class="row" style="justify-content:flex-end;margin-top:10px">${aj?'<button class="btn sec" id="ajDel">Quitar ajuste</button>':''}<button class="btn sec" data-x>Cancelar</button><button class="btn" id="ajGo">Guardar</button></div></div>`;
+  document.body.appendChild(m);m.onclick=e=>{if(e.target===m||e.target.hasAttribute('data-x'))m.remove()};
+  const save=async v=>{if(busy('#ajGo'))return;const A={...(o.ajustes||{})};if(v)A[pk]=v;else delete A[pk];const log=[...(o.ajustesLog||[]),{pk,de:aj,a:v,por:(S.perfil&&S.perfil.nombre)||null,ts:new Date().toISOString()}].slice(-50);
+    try{await S.db.collection('ordenes').doc(o.id).update({ajustes:A,ajustesLog:log});m.remove();toast(v?'Avance ajustado: '+w.op+' '+nf(reg+v):'Ajuste quitado')}catch(e){$('#ajE').textContent='No se pudo guardar.'}finally{done('#ajGo')}};
+  $('#ajGo').onclick=()=>{const t=parseInt($('#ajQ').value,10);if(!(t>=0)){$('#ajE').textContent='Poné una cantidad.';return}if(t<reg){$('#ajE').textContent='No puede ser menos de lo registrado por los operarios ('+nf(reg)+'). Para bajar eso, corregí los registros.';return}save(t-reg)};
+  const d=$('#ajDel');if(d)d.onclick=()=>save(0);setTimeout(()=>{try{$('#ajQ').select()}catch(e){}},50)}
 function tubo(o,l){
   return '<div class="tubo">'+l.ops.map(w=>{const p=S.prog.get(woKey(o.id,l.pieza,w.seq));const q=p?p.qty:0;const r=Math.min(1,q/l.cant);
-    const lv=activasVivas().filter(a=>a.op_id===o.id&&a.pieza===l.pieza&&a.seq==w.seq);return `<div class="seg ${r>=1?'full':''} ${lv.length?'live':''}" title="Paso ${esc(w.op)}: ${nf(q)} de ${nf(l.cant)}${lv.length?'. Ahora: '+lv.map(a=>persona(a.yo)+' en '+a.maq).join(', '):''}"><i style="width:${r*100}%"></i><span>${esc(w.op)}<em>${nf(q)}</em></span></div>`}).join('')+'</div>';
+    const lv=activasVivas().filter(a=>a.op_id===o.id&&a.pieza===l.pieza&&a.seq==w.seq);const aj=S.canPlan&&abierta(o);return `<div class="seg ${r>=1?'full':''} ${lv.length?'live':''}"${aj?` data-ajs="${esc(o.id)}|${o.lineas.indexOf(l)}|${esc(w.seq)}" style="cursor:pointer"`:''} title="Paso ${esc(w.op)}: ${nf(q)} de ${nf(l.cant)}${p&&p.aj?' (incluye ajuste manual +'+nf(p.aj)+')':''}${lv.length?'. Ahora: '+lv.map(a=>persona(a.yo)+' en '+a.maq).join(', '):''}${aj?'. Tocá para ajustar el avance':''}"><i style="width:${r*100}%"></i><span>${esc(w.op)}<em>${nf(q)}${p&&p.aj?'*':''}</em></span></div>`}).join('')+'</div>';
 }
 
 /* ---------- escritura de partes (un doc por día y por quien carga) ---------- */
@@ -627,6 +643,7 @@ update(){const L=$('#lista');if(!L)return;const flt=$('#flt').value;const tp=$('
     ${open?`<div style="margin-top:8px">${o.notas?`<p class="note">${esc(o.notas)}</p>`:''}${o.lineas.map((l,li)=>`<div style="margin:8px 0"><div class="pzh" style="align-items:center"><span>${esc(l.pieza)}</span>${S.canPlan&&abierta(o)?`<label class="note" style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()">Piezas<input type="number" min="0" value="${l.cant}" data-lc="${esc(o.id)}|${li}" style="width:100px;text-align:right;font-weight:700"></label>`:`<span class="note">${nf(l.cant)} piezas</span>`}</div>${tubo(o,l)}</div>`).join('')}
     <div class="row" style="justify-content:flex-end;margin-top:6px">${S.puedeMaestro?`<button class="btn sec sm" data-vprod="${esc(o.id)}">Ver producto</button><button class="btn sec sm" data-aprut="${esc(o.id)}" title="Toma la ruta y los tiempos actuales del listado de operaciones">Actualizar ruta</button>`:''}<button class="btn sm" data-ot="${esc(o.id)}">Imprimir órdenes de trabajo</button><button class="btn sec sm" data-pdf="${esc(o.id)}">Hoja de ruta PDF</button><button class="btn sec sm" data-xls="${esc(o.id)}">Excel</button></div>${S.canPlan&&abierta(o)?`<div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn sec sm" data-act="cerrada" data-id="${esc(o.id)}">Cerrar orden</button><button class="btn sec sm" data-act="cancelada" data-id="${esc(o.id)}">Cancelar orden</button></div>`:''}${S.canPlan&&(o.estado==='cancelada'||o.estado==='cerrada')?`<div class="row" style="justify-content:flex-end;margin-top:6px"><span class="note">${o.estado==='cancelada'?'Cancelada':'Cerrada'}${o.cerrada?' el '+fmtD(String(o.cerrada).slice(0,10)):''}.</span><button class="btn sm" data-react="${esc(o.id)}">Reactivar orden</button></div>`:''}</div>`:''}</div>`}).join('');
   clr();L.querySelectorAll('[data-op]').forEach(h=>{h.onclick=()=>{this.sel=this.sel===h.dataset.op?null:h.dataset.op;this.update()};h.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();h.click()}}});
+  L.querySelectorAll('[data-ajs]').forEach(s=>s.onclick=e=>{e.stopPropagation();const [oid,li,seq]=s.dataset.ajs.split('|');ajustarPaso(oid,+li,seq)});
   L.querySelectorAll('[data-lc]').forEach(i=>i.onchange=async()=>{const [oid,li0]=i.dataset.lc.split('|');const li=+li0;const o=S.ordenes.find(x=>x.id===oid);const v=parseInt(i.value,10);
     if(!o||!(v>=0)){toast('Ingresá una cantidad válida');return}const p=S.prog.get(woKey(o.id,o.lineas[li].pieza,o.lineas[li].ops[0].seq));
     if(p&&v<p.qty&&!confirm(`Ya se produjeron ${nf(p.qty)} en el primer paso. ¿Bajar igual a ${nf(v)}?`)){i.value=o.lineas[li].cant;return}
@@ -2975,9 +2992,10 @@ function htmlActivas(){const A=activasVivas().slice().sort((a,b)=>String(a.maq).
     return `<tr class="${a.op_id?'click':''}" ${a.op_id?`data-verop="${esc(a.op_id)}"`:''}><td><span class="dot ${par?'dp':'dw'}"></span>${esc(persona(a.yo))}</td><td>${esc(a.maq||'–')}</td>
     <td>${par?`<span class="pill bad">parada</span> ${esc(motivo(a.motivo)?.nombre||'')}${a.op_numero?` <span class="note">en OP ${esc(a.op_numero)}</span>`:''}`:`OP ${esc(a.op_numero||'?')} ${esc(a.articulo||'')}, ${esc(a.pieza||'')} <b>${esc(a.paso||'')}</b>`}</td>
     <td>${a.fecha!==today()?fmtD(a.fecha)+' ':''}${esc(a.ini)}</td><td class="n ${olv?'poor':''}">${durTxt(min)}${olv?' <span class="pill bad">¿se olvidó?</span>':''}</td>
-    <td class="n">${S.canPlan?`<button class="btn link" data-cerrar="${esc(a.id)}">Quitar</button>`:''}</td></tr>`}).join('')}</table></div>`:'<p class="note">Nadie tiene una tarea iniciada en este momento.</p>'}</section>`}
+    <td class="n">${S.canPlan?`<button class="btn link" data-cact3="${esc(a.id)}" title="Cerrar la tarea: hora de fin y cantidad hecha">Cerrar</button> <button class="btn link" data-cerrar="${esc(a.id)}">Quitar</button>`:''}</td></tr>`}).join('')}</table></div>`:'<p class="note">Nadie tiene una tarea iniciada en este momento.</p>'}</section>`}
 function bindActivas(root){root.querySelectorAll('[data-verop]').forEach(r=>r.onclick=()=>ir('plan',{tab:'curso',flt:'abiertas',tipo:'',sel:r.dataset.verop}));
-  root.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(!confirm('¿Quitar esta tarea de "Trabajando ahora"? No borra nada de lo producido; solo sirve si el operario se olvidó de tocar Terminé.'))return;clearActiva(b.dataset.cerrar);toast('Tarea quitada')})}
+  root.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(!confirm('¿Quitar esta tarea de "Trabajando ahora"? No borra nada de lo producido; solo sirve si el operario se olvidó de tocar Terminé.'))return;clearActiva(b.dataset.cerrar);toast('Tarea quitada')});
+  root.querySelectorAll('[data-cact3]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const a=(S.activas||[]).find(x=>x.id===b.dataset.cact3);if(a)cerrarActiva(a);else toast('Esa tarea ya no está abierta')})}
 setInterval(()=>{if(document.hidden)return;if(['general','planta','pintura','armado','taller'].includes(S.view)||(S.view==='plan'&&V.plan.tab==='curso'))changed('reloj')},60000);
 
 function ultimaFecha(o){let f='';for(const e of entries())if(e.op_id===o.id&&e.fecha>f)f=e.fecha;return f}
