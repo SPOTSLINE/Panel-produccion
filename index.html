@@ -3370,6 +3370,8 @@ const GR={
  bind(B){B.querySelectorAll('[data-grp]').forEach(x=>x.onchange=()=>{if(x.dataset.grp==='ord')this.pOrd=x.value;else this.pVer=x.value;try{V[S.view]?.update?.()}catch(e){}});const a=B.querySelector('[data-grdia]');if(a)a.onclick=()=>this.modalDia();const b=B.querySelector('[data-grcfg]');if(b)b.onclick=()=>this.modalCfg();
   const re=()=>{try{V[S.view]?.update?.()}catch(e){}};const hoy=today();B.querySelectorAll('[data-grdv]').forEach(x=>x.onclick=()=>{const v=x.dataset.grdv;const f0=this.diaVer&&this.diaVer<hoy?this.diaVer:hoy;if(v==='hoy')this.diaVer=null;else{let f=addDays(f0,+v);while(!this.isWork(f)&&f<hoy&&f>'2026-01-01')f=addDays(f,+v);this.diaVer=f>=hoy?null:f}re()});const di=B.querySelector('#grDV');if(di)di.onchange=()=>{const v=di.value;this.diaVer=v&&v<hoy?v:null;re()}}
 };
+/* GR.calc tarda unos 100 ms y la línea de armado lo pedía 3 veces en cada dibujo (al subir o bajar una orden se notaba): se reusa el resultado dentro del mismo dibujo */
+{const f=GR.calc;let v=null;GR.calc=function(){if(v)return v;v=f.apply(this,arguments);Promise.resolve().then(()=>{v=null});return v}}
 V.planta={sec:null,
 mount(){const ms=miSector();if(ms)this.sec=ms;this.sec=this.sec||'fabrica';$('#main').innerHTML=header('Planta en vivo','Cada sector con su gente y su estado en vivo: verde trabajando o presente, rojo en parada o ausente. Tocá una persona para derivarla a otro sector o asignarla.')+
   `<div class="tabs ptabs" id="plT">${Object.entries(SECTORES).filter(([k])=>!ms||k===ms).map(([k,v])=>`<button data-ps="${k}">${v.nombre}</button>`).join('')}<button data-ps="grat">Objetivo</button></div><div id="plv"></div>`;
