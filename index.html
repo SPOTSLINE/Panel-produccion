@@ -5083,7 +5083,7 @@ function editarRegPint(docId,iid){if(!puedeEditReg()){if(puedeCorregirPint())cor
       const nv=$('#epOrd').value||null;if(nv!==(e.opint||null)){if(nv){const o=(S.opint||[]).find(x=>x.id===nv);if(!o){E.textContent='No encuentro esa orden.';return}Object.assign(ch,{opint:o.id,opint_num:o.numero,key:o.key,pieza:o.pieza,codigo:o.codigo||null,articulos:o.arts||e.articulos||[],fuera_plan:false,sin_orden:false})}else Object.assign(ch,{opint:null,opint_num:null,fuera_plan:true});ch.orden_antes=e.opint_num||'sin orden'}}
     if(busy('#epGo'))return;try{await mutarPint(docId,a=>{const k=a.findIndex(z=>z.id===iid);if(k>=0)a[k]={...a[k],...ch,editado:new Date().toISOString(),editadoPor:S.uid||null}});m.remove();toast('Registro actualizado')}catch(err){E.textContent='No se pudo guardar.'}finally{done('#epGo')}}}
 /* editar o borrar registros generados: solo planificador o administrador */
-function ordLinea(a){return !!(S.canPlan||(S.puedeCargar&&(!S.areaFija||S.areaFija===a)))}
+function ordLinea(a){return !!S.canPlan} /* 2026-12-28: el orden de las líneas del día (subir, bajar, último, arrastrar) solo lo cambia programación */
 function puedeEditReg(){return !!(S.canPlan||S.puedeUsuarios||S.puedeEditar)} /* taller y pintura: también quien tiene "Editar y borrar registros" */
 function puedeEditRegArm(){return !!(S.canPlan||S.puedeUsuarios)} /* armado: solo planificador o administrador */
 /* supervisor de un sector = usuario con permiso "editar" en ese sector (o sin sector fijo) */
