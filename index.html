@@ -3026,12 +3026,18 @@ function ctxKey(key){if(!key)return null;const [oid,li,seq]=key;const o=S.ordene
 function setActiva(cur,id){if(!S.db)return;const c=ctxKey((cur.keys&&cur.keys[0])||cur.key);const d={activo:true,yo:cur.yo,maq:cur.maq||'',ini:cur.ini,fecha:cur.fecha,tipo:cur.tipo,motivo:cur.motivo||null,key:(cur.keys&&cur.keys[0])||cur.key||null,pausa:cur.pausa||0,parcial:cur.parcial||null,ts:new Date().toISOString()};
   if(c)Object.assign(d,{op_id:c.o.id,op_numero:c.o.numero,articulo:c.o.articulo,pieza:c.l.pieza,seq:c.w.seq,paso:c.w.op});if(cur.keys&&cur.keys.length>1){d.extra=cur.keys.slice(1).map(k=>{const x=ctxKey(k);return x?{op_id:x.o.id,op_numero:x.o.numero,pieza:x.l.pieza,seq:x.w.seq}:null}).filter(Boolean)}S.db.collection('activas').doc(id||uidShort()).set(d).catch(()=>{})}
 /* (2026-12-17) si falla la escritura (señal o sesión del celular), reintenta en vez de dejar la tarea colgada en "Trabajando ahora" */
-function clearActiva(id){if(!S.db)return;id=id||uidShort();const go=n=>S.db.collection('activas').doc(id).set({activo:false,ts:new Date().toISOString()}).catch(()=>{if(n<6)setTimeout(()=>go(n+1),[3,10,30,60,120,300][n]*1000)});go(0)}
+function clearActiva(id,sup){if(!S.db)return;id=id||uidShort();const t0=new Date().toISOString();const d=sup?{activo:false,cerradaSup:true,yo:sup.yo||null,ini:sup.ini||null,fecha:sup.fecha||null}:{activo:false};
+  /* (2026-12-29) un reintento atrasado no pisa una tarea nueva: si en este celular ya empezó otra, o el registro tiene algo más nuevo, se cancela */
+  const nueva=()=>{for(const s of [0,1])if(CUR.id(s)===id&&CUR.get(s))return true;const a=(S.activas||[]).find(x=>x.id===id);return !!(a&&a.activo&&(a.ts||'')>t0)};
+  const go=n=>{if(n&&nueva())return;S.db.collection('activas').doc(id).set({...d,ts:n?new Date().toISOString():t0}).catch(()=>{if(n<6)setTimeout(()=>go(n+1),[3,10,30,60,120,300][n]*1000)})};go(0)}
+/* (2026-12-29) el celular vuelve a avisar su tarea en curso si el servidor no la tiene (se perdió la escritura o la pisó un aviso atrasado) */
+setInterval(()=>{try{if(!S.db||!S._actAt)return;for(const s of [0,1]){const c=CUR.get(s);if(!c||!c.yo||!c.fecha||c.fecha!==today())continue;const id=CUR.id(s);const a=(S.activas||[]).find(x=>x.id===id);
+  if(a&&a.cerradaSup&&a.ini===c.ini&&a.fecha===c.fecha)continue;if(a&&a.activo&&a.corrSup&&a.corrSup.ts!==c.corrTs)continue;if(!a||a.activo===false||a.yo!==c.yo)setActiva(c,id)}}catch(e){}},60000);
 /* (2026-12-17) una tarea abierta que ya tiene su registro guardado (mismo operario, día y hora de inicio, guardado después) se da por cerrada:
    pasa cuando el celular guardó el registro pero no pudo avisar que terminó. El planificador la limpia sola. */
 let _avReg={v:-1,s:null};const _avLimp=new Set();
 function activaRegistrada(a){if(_avReg.v!==DV||!_avReg.s){const s=new Map();for(const e of entries()){if(!e.operario||!e.ini||!e.fecha)continue;const k=e.operario+'|'+e.fecha+'|'+e.ini;const ts=e.ts||'';if(!s.has(k)||s.get(k)<ts)s.set(k,ts)}_avReg={v:DV,s}}const ts=_avReg.s.get(a.yo+'|'+a.fecha+'|'+a.ini);return !!ts&&ts>(a.ts||'')}
-function activasVivas(){return (S.activas||[]).filter(a=>{if(!(a.activo&&a.fecha&&a.fecha>=addDays(today(),-1)))return false;if(activaRegistrada(a)){if(S.canPlan&&a.id&&!_avLimp.has(a.id)){_avLimp.add(a.id);setTimeout(()=>clearActiva(a.id),0)}return false}return true})}
+function activasVivas(){return (S.activas||[]).filter(a=>{if(!(a.activo&&a.fecha&&a.fecha>=addDays(today(),-1)))return false;if(activaRegistrada(a)){/* solo se limpia si los datos de tareas en curso llegaron más de 1 min después del registro (una pantalla dormida no pisa una tarea nueva) */if(S.canPlan&&a.id&&!_avLimp.has(a.id)&&(S._actAt||0)>Date.parse(_avReg.s.get(a.yo+'|'+a.fecha+'|'+a.ini)||0)+60000){_avLimp.add(a.id);setTimeout(()=>clearActiva(a.id),0)}return false}return true})}
 function transcurrido(a){const now=new Date();const [h,m]=String(a.ini||'0:0').split(':').map(Number);const st=new Date(a.fecha+'T00:00:00');st.setHours(h,m,0,0);const min=Math.max(0,Math.round((now-st)/60000));return min}
 const durTxt=m=>m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min';
 function htmlActivas(){const A=activasVivas().slice().sort((a,b)=>String(a.maq).localeCompare(String(b.maq),'es',{numeric:true}));
@@ -3042,7 +3048,7 @@ function htmlActivas(){const A=activasVivas().slice().sort((a,b)=>String(a.maq).
     <td>${a.fecha!==today()?fmtD(a.fecha)+' ':''}${esc(a.ini)}</td><td class="n ${olv?'poor':''}">${durTxt(min)}${olv?' <span class="pill bad">¿se olvidó?</span>':''}</td>
     <td class="n">${S.canPlan?`<button class="btn link" data-cact3="${esc(a.id)}" title="Cerrar la tarea: hora de fin y cantidad hecha">Cerrar</button> <button class="btn link" data-cerrar="${esc(a.id)}">Quitar</button>`:''}</td></tr>`}).join('')}</table></div>`:'<p class="note">Nadie tiene una tarea iniciada en este momento.</p>'}</section>`}
 function bindActivas(root){root.querySelectorAll('[data-verop]').forEach(r=>r.onclick=()=>ir('plan',{tab:'curso',flt:'abiertas',tipo:'',sel:r.dataset.verop}));
-  root.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(!confirm('¿Quitar esta tarea de "Trabajando ahora"? No borra nada de lo producido; solo sirve si el operario se olvidó de tocar Terminé.'))return;clearActiva(b.dataset.cerrar);toast('Tarea quitada')});
+  root.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();if(!confirm('¿Quitar esta tarea de "Trabajando ahora"? No borra nada de lo producido; solo sirve si el operario se olvidó de tocar Terminé.'))return;clearActiva(b.dataset.cerrar,(S.activas||[]).find(x=>x.id===b.dataset.cerrar)||{});toast('Tarea quitada')});
   root.querySelectorAll('[data-cact3]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const a=(S.activas||[]).find(x=>x.id===b.dataset.cact3);if(a)cerrarActiva(a);else toast('Esa tarea ya no está abierta')})}
 setInterval(()=>{if(document.hidden)return;if(['general','planta','pintura','armado','taller'].includes(S.view)||(S.view==='plan'&&V.plan.tab==='curso'))changed('reloj')},60000);
 
@@ -5812,7 +5818,7 @@ function alertaOee(ef,meta){try{navigator.vibrate&&navigator.vibrate([250,120,25
   document.body.appendChild(d);const fuera=()=>d.remove();d.onclick=fuera;setTimeout(fuera,3000)}
 function avisoOeeTarea(stdMin,min){const meta=metaOeeTaller();if(!(stdMin>0)||!(min>0))return;const ef=stdMin/min;if(ef<meta)alertaOee(ef,meta)}
 function cfgOp(){return {pedirClave:false,cargaManual:false,volverPanel:false,...(S.M.operarios_cfg||{})}}
-function quienSoy(){const p=S.perfil;if(S.view==='ot'||!p||!accesoActivo()){const yo=lsGet('yo');const po=yo&&persObj(yo);if(S.view==='ot'&&po)return {quien:po.nombre+(po.legajo?' (leg. '+po.legajo+')':''),tipo:'operario'};if(!accesoActivo())return {quien:p?.nombre||'sin usuario',tipo:'panel'}}return {quien:p.nombre,tipo:'panel'}}
+function quienSoy(){const p=S.perfil;if(S.view==='ot'||!p||!accesoActivo()){const yo=lsGet('yo');const po=yo&&persObj(yo);if(S.view==='ot'&&po)return {quien:po.nombre+(po.legajo?' (leg. '+po.legajo+')':''),tipo:'operario'};if(!accesoActivo())return {quien:p?.nombre||'sin usuario',tipo:'panel'}}return p?{quien:p.nombre,tipo:'panel'}:{quien:'operario (celular)',tipo:'operario'}} /* 2026-12-29: en el celular sin operario elegido tiraba error después de guardar y la parada no se cerraba */
 
 /* ---------- registro de cambios (auditoría) ---------- */
 const AUD_SKIP=/^(auditoria\/|activas\/|linea\/|resumen_v1$)/;
@@ -6924,7 +6930,7 @@ route();
   S.opint=[];db.collection('opint').onSnapshot(q=>{S.opint=q.docs.map(d=>({id:d.id,...d.data()}));changed('datos')},()=>{});
   S.pint=[];db.collection('pintura').onSnapshot(q=>{S.pint=q.docs.map(d=>({id:d.id,...d.data()}));changed('datos')},()=>{});
   S.movs=[];db.collection('movimientos').onSnapshot(q=>{S.movs=q.docs.map(d=>({id:d.id,...d.data()}));changed('datos')},()=>{});
-  S.activas=[];db.collection('activas').onSnapshot(q=>{S.activas=q.docs.map(d=>({id:d.id,...d.data()}));changed('datos')},()=>{});
+  S.activas=[];db.collection('activas').onSnapshot(q=>{S.activas=q.docs.map(d=>({id:d.id,...d.data()}));S._actAt=Date.now();changed('datos')},()=>{});
   db.collection('ordenes').onSnapshot(q=>{S.ordenes=q.docs.map(d=>({id:d.id,...d.data()}));recompute();changed('datos')},()=>{});
   db.collection('partes').onSnapshot(q=>{S.partes=q.docs.map(d=>({id:d.id,...d.data()}));recompute();changed('datos')},()=>{});
 })();
